@@ -2,7 +2,9 @@ const crypto = require('crypto');
 const querystring = require('qs');
 
 const vnp_TmnCode = process.env.VNP_TMNCODE || 'IYQYHLU4';
-const vnp_HashSecret = process.env.VNP_HASHSECRET || 'BBZJECZFZLUQSVOBCVTQSPDPYQZKGUEB';
+const { getVnpayHashSecret } = require('./config');
+
+const vnp_HashSecret = getVnpayHashSecret();
 const vnp_Url = process.env.VNP_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
 const vnp_ReturnUrl = process.env.VNP_RETURNURL || 'http://localhost:3000/haipay/return';
 

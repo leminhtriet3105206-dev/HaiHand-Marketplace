@@ -165,11 +165,28 @@ app.use((req, res, next) => {
   next();
 });
 
+// A8: không còn secret cố định trong mã nguồn.
+function resolveSessionSecret() {
+  const value = (process.env.SESSION_SECRET || "").trim();
+  if (value) return value;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("[config] Thiếu biến môi trường bắt buộc: SESSION_SECRET");
+  }
+  console.warn("⚠️  [config] Chưa đặt SESSION_SECRET cho admin. Đang dùng giá trị ngẫu nhiên tạm thời.");
+  return require("crypto").randomBytes(32).toString("hex");
+}
+
 app.use(
   session({
-    secret: "secret-key-vip-pro",
+    secret: resolveSessionSecret(),
     resave: false,
-    saveUninitialized: true,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.COOKIE_SECURE === "true",
+      maxAge: 8 * 60 * 60 * 1000,
+    },
   }),
 );
 

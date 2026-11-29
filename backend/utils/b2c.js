@@ -1,6 +1,8 @@
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'secret123';
+const { getJwtSecret } = require('./config');
+
+const JWT_SECRET = getJwtSecret();
 
 const CATALOG_VISIBLE = ['active', 'APPROVED'];
 

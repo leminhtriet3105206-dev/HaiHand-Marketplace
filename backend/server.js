@@ -1,4 +1,6 @@
 require('dotenv').config();
+const { assertRequiredConfig, getSessionSecret, getVnpayHashSecret } = require('./utils/config');
+assertRequiredConfig();
 
 const express = require('express');
 const mongoose = require('mongoose');
@@ -34,7 +36,8 @@ const {
   isEscrow,
   sanitizeUser,
   signUserToken,
-  displayProductName
+  displayProductName,
+  JWT_SECRET
 } = require('./utils/b2c');
 const createSellerRouter = require('./routes/seller');
 const createMessagesRouter = require('./routes/messages');
@@ -217,7 +220,7 @@ const session = require('express-session');
 const isCookieSecure = process.env.COOKIE_SECURE === 'true';
 
 app.use(session({
-  secret: process.env.SESSION_SECRET || 'khoa-bi-mat-haihand',
+  secret: getSessionSecret(),
   resave: false,
   saveUninitialized: false,
   proxy: true,
@@ -253,7 +256,7 @@ const requireAdmin = (req, res, next) => {
     const token = authHeader.split(' ')[1];
     try {
       const jwt = require('jsonwebtoken');
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret123');
+      const decoded = jwt.verify(token, JWT_SECRET);
       if (decoded.role === 'Admin') {
         req.adminId = decoded.id;
         return next();
@@ -317,7 +320,7 @@ app.post('/api/admin/login', async (req, res) => {
     const admin = await User.findOne({ username, password, role: 'Admin' });
     if (admin) {
       const jwt = require('jsonwebtoken');
-      const token = jwt.sign({ id: admin._id, role: admin.role }, process.env.JWT_SECRET || 'secret123', { expiresIn: '1d' });
+      const token = jwt.sign({ id: admin._id, role: admin.role }, JWT_SECRET, { expiresIn: '1d' });
       res.status(200).json({ message: 'Đăng nhập thành công', token, user: admin });
     } else {
       res.status(401).json({ message: 'Sai tên đăng nhập hoặc mật khẩu!' });
@@ -336,7 +339,7 @@ const requireAdminJWT = (req, res, next) => {
   const token = authHeader.split(' ')[1];
   try {
     const jwt = require('jsonwebtoken');
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret123');
+    const decoded = jwt.verify(token, JWT_SECRET);
     if (decoded.role !== 'Admin') return res.status(403).json({ message: 'Bạn không có quyền quản trị!' });
     req.adminId = decoded.id;
     next();
@@ -822,7 +825,7 @@ app.put('/api/users/change-password/:id', async (req, res) => {
   try {
     const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
     if (!bearer) return res.status(401).json({ message: 'Vui lòng đăng nhập.' });
-    const decoded = jwt.verify(bearer, process.env.JWT_SECRET || 'secret123');
+    const decoded = jwt.verify(bearer, JWT_SECRET);
     if (String(decoded.id || decoded._id) !== req.params.id) return res.status(403).json({ message: 'Không thể đổi mật khẩu người khác.' });
     const { oldPassword, newPassword } = req.body;
     const user = await User.findById(req.params.id);
@@ -923,7 +926,7 @@ app.get('/api/users/profile', async (req, res) => {
       const token = authHeader.split(' ')[1];
       try {
         const jwt = require('jsonwebtoken');
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret123');
+        const decoded = jwt.verify(token, JWT_SECRET);
         if (decoded && (decoded.id || decoded._id)) {
           userId = decoded.id || decoded._id;
         }
@@ -954,7 +957,7 @@ app.put('/api/users/profile/:id', upload.single('avatar'), async (req, res) => {
   try {
     const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
     if (!bearer) return res.status(401).json({ message: 'Vui lòng đăng nhập.' });
-    const decoded = jwt.verify(bearer, process.env.JWT_SECRET || 'secret123');
+    const decoded = jwt.verify(bearer, JWT_SECRET);
     if (String(decoded.id || decoded._id) !== req.params.id) return res.status(403).json({ message: 'Không thể sửa hồ sơ người khác.' });
     const allowed = ['name', 'phone', 'address', 'bio', 'cccd', 'username', 'taxId', 'gender', 'dob', 'avatarFrame', 'profileTitle'];
     const updateData = Object.fromEntries(allowed.filter(key => req.body[key] !== undefined).map(key => [key, req.body[key]]));
@@ -1153,7 +1156,7 @@ app.put('/api/posts/:id', upload.array('images', 5), async (req, res) => {
 // VNPAY CONFIGURATION & HELPERS
 // ==========================================
 const vnp_TmnCode = process.env.VNP_TMNCODE || "IYQYHLU4";
-const vnp_HashSecret = process.env.VNP_HASHSECRET || "BBZJECZFZLUQSVOBCVTQSPDPYQZKGUEB";
+const vnp_HashSecret = getVnpayHashSecret();
 const vnp_Url = process.env.VNP_URL || "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
 const vnp_ReturnUrl = process.env.VNP_RETURNURL || "http://localhost:3000/haipay/return";
 
@@ -1297,7 +1300,7 @@ app.get('/api/notifications', async (req, res) => {
     let userId = req.headers['userid'] || req.query.userId;
     if (!userId && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
       try {
-        const decoded = jwt.verify(req.headers.authorization.split(' ')[1], process.env.JWT_SECRET || 'secret123');
+        const decoded = jwt.verify(req.headers.authorization.split(' ')[1], JWT_SECRET);
         userId = decoded.id || decoded._id;
       } catch (e) {}
     }
@@ -1415,7 +1418,7 @@ app.put('/api/notifications/read-all', async (req, res) => {
     let userId = req.headers['userid'] || req.body.userId || req.query.userId;
     if (!userId && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
       try {
-        const decoded = jwt.verify(req.headers.authorization.split(' ')[1], process.env.JWT_SECRET || 'secret123');
+        const decoded = jwt.verify(req.headers.authorization.split(' ')[1], JWT_SECRET);
         userId = decoded.id || decoded._id;
       } catch (e) {}
     }
@@ -1466,7 +1469,7 @@ app.put('/api/notifications/read-by-type', async (req, res) => {
     let userId = req.headers['userid'] || req.body.userId || req.query.userId;
     if (!userId && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
       try {
-        const decoded = jwt.verify(req.headers.authorization.split(' ')[1], process.env.JWT_SECRET || 'secret123');
+        const decoded = jwt.verify(req.headers.authorization.split(' ')[1], JWT_SECRET);
         userId = decoded.id || decoded._id;
       } catch (e) {}
     }
@@ -2431,7 +2434,7 @@ async function supportCustomer(req, res, next) {
   try {
     const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
     if (!token) return res.status(401).json({ message: 'Vui lòng đăng nhập để liên hệ tư vấn.' });
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret123');
+    const decoded = jwt.verify(token, JWT_SECRET);
     const user = await User.findById(decoded.id || decoded._id).select('_id');
     if (!user) return res.status(401).json({ message: 'Phiên đăng nhập không hợp lệ.' });
     req.supportCustomerId = user._id;
@@ -2521,4 +2524,8 @@ app.post('/api/image-search/search', async (req, res) => {
   }
 });
 const PORT = process.env.PORT || 4000;
-server.listen(PORT, '0.0.0.0', () => console.log(`🚀 Hệ thống HaiHand đã sẵn sàng tại port ${PORT}`));
+if (require.main === module) {
+  server.listen(PORT, '0.0.0.0', () => console.log(`🚀 Hệ thống HaiHand đã sẵn sàng tại port ${PORT}`));
+}
+
+module.exports = { app, server, io };

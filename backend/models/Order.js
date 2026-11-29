@@ -83,7 +83,10 @@ const orderSchema = new mongoose.Schema({
   cancelledAt: { type: Date },
   cancelReason: { type: String, default: '' },
   cancelledBy: { type: String }, // B3: buyer | seller | admin | system
-  isReviewed: { type: Boolean, default: false }
+  isReviewed: { type: Boolean, default: false },
+  // C2: admin chỉ "xóa mềm" đơn đã kết thúc và không còn giữ tiền
+  isDeleted: { type: Boolean, default: false },
+  deletedAt: { type: Date }
 }, { timestamps: true });
 
 orderSchema.pre('save', function (next) {

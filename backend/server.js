@@ -259,23 +259,17 @@ app.use(session({
   proxy: true,
   cookie: {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: 'strict', // C2: session chỉ dùng cho trang admin
     secure: isCookieSecure,
-    maxAge: 24 * 60 * 60 * 1000
+    maxAge: 8 * 60 * 60 * 1000
   }
 }));
 
-app.use((req, res, next) => {
-  if (!req.headers.cookie || !req.headers.cookie.includes('XSRF_TOKEN=')) {
-    const token = crypto.randomBytes(24).toString('hex');
-    res.cookie('XSRF_TOKEN', token, {
-      httpOnly: false,
-      sameSite: 'lax',
-      secure: isCookieSecure
-    });
-  }
-  next();
-});
+// C2: cookie XSRF_TOKEN trước đây được cấp nhưng không hề kiểm -> thêm middleware kiểm tra
+// cho mọi request thay đổi dữ liệu dựa vào session admin (Bearer JWT không bị ảnh hưởng).
+const { issueCsrfCookie, requireCsrf } = require('./middleware/csrf');
+app.use(issueCsrfCookie({ secure: isCookieSecure }));
+app.use(requireCsrf({ exempt: ['/login', '/register', '/api/admin/login'] }));
 
 const requireAdmin = (req, res, next) => {
   if (req.session?.user?.role === 'Admin' && req.session.user.status !== 'locked' && !req.session.user.isBanned) {
@@ -639,6 +633,24 @@ app.get('/api/admin/orders', requireAdminJWT, async (req, res) => {
 
 // Legacy post/order/category SSR routes removed (handled by routes/adminPortal.js)
 
+
+// C2: API JSON đổi trạng thái đơn cho admin (dùng bởi admin app qua JWT); đi qua transitionOrder/cancelOrder
+app.post('/api/admin/orders/:orderId/status', requireAdmin, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(String(req.params.orderId))) return res.status(404).json({ message: 'Không tìm thấy đơn hàng' });
+    const target = canonicalStatus(req.body && req.body.status);
+    const adminUserId = req.adminId || (req.session && req.session.user && req.session.user._id);
+    if (target === 'Cancelled') {
+      const result = await cancelOrder(req.params.orderId, { by: { role: 'admin', userId: adminUserId }, reason: 'Admin hủy đơn' });
+      return res.json({ message: 'Đã hủy đơn', status: result.order && result.order.status, refunded: result.refunded });
+    }
+    const order = await transitionOrder(req.params.orderId, target, { role: 'admin', userId: adminUserId });
+    return res.json({ message: 'Đã cập nhật trạng thái', status: order && order.status });
+  } catch (error) {
+    if (error instanceof OrderError) return res.status(error.status).json({ message: error.message, code: error.code });
+    return res.status(500).json({ message: 'Lỗi server khi cập nhật trạng thái' });
+  }
+});
 
 app.post('/api/admin/release-funds/:orderId', requireAdmin, async (req, res) => {
   try {

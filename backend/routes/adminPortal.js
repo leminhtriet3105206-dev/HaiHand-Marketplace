@@ -24,6 +24,8 @@ const DEFAULT_DASHBOARD = () => ({
   recentRevenues: []
 });
 
+const ADMIN_RECHECK_MS = 5 * 60 * 1000;
+
 const safeQuery = async (label, queryFn, fallback) => {
   try {
     return await queryFn();
@@ -111,17 +113,33 @@ function createAdminPortalRouter({
       return res.redirect('/login');
     }
 
-    if (user.role !== 'Admin' || user.status === 'locked' || user.isBanned === true) {
+    const deny = () => {
       if (isApi) {
         return res.status(403).json({ success: false, error: 'Quyền truy cập bị từ chối: Yêu cầu quyền quản trị viên hợp lệ.' });
       }
       return req.session.destroy(() => {
         res.redirect('/login');
       });
-    }
+    };
+    if (user.role !== 'Admin' || user.status === 'locked' || user.isBanned === true) return deny();
 
-    res.locals.user = user;
-    return next();
+    // C2: nạp lại quyền từ DB (tối đa 5 phút/lần) để admin bị khóa/hạ quyền mất phiên ngay
+    const checkedAt = Number(req.session.adminCheckedAt || 0);
+    if (Date.now() - checkedAt < ADMIN_RECHECK_MS) {
+      res.locals.user = user;
+      return next();
+    }
+    return Promise.resolve(User.findById(user._id).select('role status isBanned isDeleted name username avatar'))
+      .then((fresh) => {
+        if (!fresh || fresh.role !== 'Admin' || fresh.status === 'locked' || fresh.isBanned === true || fresh.isDeleted === true) {
+          return deny();
+        }
+        req.session.user = { ...user, role: fresh.role, status: fresh.status, isBanned: fresh.isBanned };
+        req.session.adminCheckedAt = Date.now();
+        res.locals.user = req.session.user;
+        return next();
+      })
+      .catch(() => (isApi ? res.status(503).json({ success: false, error: 'Không kiểm tra được quyền quản trị' }) : res.status(503).send('Không kiểm tra được quyền quản trị')));
   };
 
   // --- AUTH & ENTRY ---
@@ -151,6 +169,7 @@ function createAdminPortalRouter({
 
         req.session.user = sanitizeUser(user);
         req.session.adminId = user._id;
+        req.session.adminCheckedAt = Date.now();
         return req.session.save((saveErr) => {
           if (saveErr) {
             return res.render('login', { error: 'Lỗi lưu phiên đăng nhập: ' + saveErr.message });
@@ -405,7 +424,7 @@ function createAdminPortalRouter({
   // --- COMMERCE ---
   router.get('/orders', checkLogin, async (req, res) => {
     try {
-      const orders = await safeQuery('orders', () => Order.find()
+      const orders = await safeQuery('orders', () => Order.find({ isDeleted: { $ne: true } })
         .populate('buyer', 'name phone email')
         .populate('seller', 'name phone email')
         .sort({ createdAt: -1 }), []);
@@ -451,10 +470,21 @@ function createAdminPortalRouter({
   });
 
   router.post('/admin/orders/delete/:id', checkLogin, async (req, res) => {
+    // C2: không xóa cứng; chỉ ẩn đơn đã kết thúc (Completed/Cancelled) và không còn giữ tiền escrow
+    const wantsJson = String(req.headers.accept || '').includes('application/json');
+    const fail = (status, message) => (wantsJson ? res.status(status).json({ success: false, message }) : res.status(status).send(message));
     try {
-      await Order.findByIdAndDelete(req.params.id);
-    } catch (e) { }
-    res.redirect('/orders');
+      if (!mongoose.Types.ObjectId.isValid(String(req.params.id))) return fail(404, 'Không tìm thấy đơn hàng');
+      const order = await Order.findById(req.params.id);
+      if (!order) return fail(404, 'Không tìm thấy đơn hàng');
+      if (order.paymentStatus === 'escrow') return fail(409, 'Đơn hàng đang giữ tiền (escrow), hãy giải ngân hoặc hoàn tiền trước');
+      if (!['Completed', 'Cancelled'].includes(canonicalStatus(order.status))) return fail(409, 'Chỉ xóa được đơn hàng đã hoàn thành hoặc đã hủy');
+      await Order.updateOne({ _id: order._id, paymentStatus: { $ne: 'escrow' } }, { $set: { isDeleted: true, deletedAt: new Date() } });
+      if (wantsJson) return res.json({ success: true });
+      return res.redirect('/orders');
+    } catch (e) {
+      return fail(500, 'Lỗi khi xóa đơn hàng');
+    }
   });
 
   // --- REPORTS ---
@@ -703,28 +733,28 @@ function createAdminPortalRouter({
     }
   });
 
-  router.get('/post/approve/:id', checkLogin, async (req, res) => {
+  router.post('/post/approve/:id', checkLogin, async (req, res) => {
     try {
       await approveProduct(req.params.id);
     } catch (err) { }
     res.redirect('/posts');
   });
 
-  router.get('/posts/approve/:id', checkLogin, async (req, res) => {
+  router.post('/posts/approve/:id', checkLogin, async (req, res) => {
     try {
       await approveProduct(req.params.id);
     } catch (err) { }
     res.redirect('/posts');
   });
 
-  router.get('/post/delete/:id', checkLogin, async (req, res) => {
+  router.post('/post/delete/:id', checkLogin, async (req, res) => {
     try {
       await hideProduct(req.params.id);
     } catch (err) { }
     res.redirect('/posts');
   });
 
-  router.get('/posts/delete/:id', checkLogin, async (req, res) => {
+  router.post('/posts/delete/:id', checkLogin, async (req, res) => {
     try {
       await hideProduct(req.params.id);
     } catch (err) { }
@@ -796,7 +826,7 @@ function createAdminPortalRouter({
     }
   });
 
-  router.get('/users/delete/:id', checkLogin, async (req, res) => {
+  router.post('/users/delete/:id', checkLogin, async (req, res) => {
     try {
       const user = await User.findById(req.params.id);
       if (user) {
@@ -905,7 +935,7 @@ function createAdminPortalRouter({
     res.redirect('/categories');
   });
 
-  router.get('/categories/delete/:id', checkLogin, async (req, res) => {
+  router.post('/categories/delete/:id', checkLogin, async (req, res) => {
     try {
       await Category.findByIdAndDelete(req.params.id);
     } catch (err) { }

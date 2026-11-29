@@ -12,6 +12,7 @@ describe('A2 – admin app duyệt / từ chối rút tiền', () => {
   let txFake;
   let agent;
   let owner;
+  let xsrf;
 
   beforeAll(() => {
     process.env.NODE_ENV = 'test';
@@ -32,13 +33,15 @@ describe('A2 – admin app duyệt / từ chối rút tiền', () => {
     agent = request.agent(adminApp);
     const login = await agent.post('/login').type('form').send({ username: 'admin', password: 'Admin@123' });
     expect(login.status).toBe(302);
+    // C2: POST bằng session phải kèm CSRF token (cookie XSRF_TOKEN)
+    xsrf = (String([].concat(login.headers['set-cookie'] || []).join(';')).match(/XSRF_TOKEN=([^;]+)/) || [])[1];
   });
 
   test('từ chối -> hoàn tiền 1 lần; bấm lần 2 -> 409', async () => {
     const tx = txFake.seed({ user: owner._id, type: 'Rút tiền', amount: 90000, status: 'Đang xử lý' });
-    const first = await agent.post(`/admin/withdrawals/reject/${tx._id}`);
+    const first = await agent.post(`/admin/withdrawals/reject/${tx._id}`).set('X-XSRF-TOKEN', xsrf);
     expect(first.status).toBe(302);
-    const second = await agent.post(`/admin/withdrawals/reject/${tx._id}`);
+    const second = await agent.post(`/admin/withdrawals/reject/${tx._id}`).set('X-XSRF-TOKEN', xsrf);
     expect(second.status).toBe(409);
     expect(userFake.raw(owner._id).walletBalance).toBe(90000);
     expect(txFake.raw(tx._id).status).toBe('Thất bại');
@@ -47,7 +50,7 @@ describe('A2 – admin app duyệt / từ chối rút tiền', () => {
 
   test('duyệt lệnh đã từ chối -> 409', async () => {
     const tx = txFake.seed({ user: owner._id, type: 'Rút tiền', amount: 90000, status: 'Thất bại' });
-    const res = await agent.post(`/admin/withdrawals/approve/${tx._id}`);
+    const res = await agent.post(`/admin/withdrawals/approve/${tx._id}`).set('X-XSRF-TOKEN', xsrf);
     expect(res.status).toBe(409);
   });
 

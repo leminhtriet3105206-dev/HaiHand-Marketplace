@@ -104,21 +104,15 @@ if (!ADMIN_DB_URI) {
     .catch((err) => console.error("Lỗi kết nối MongoDB:", err.message));
 }
 
-const allowedOrigins = [
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
-  'http://localhost:4001',
-  'http://127.0.0.1:4001',
-  'https://haihand-marketplace.vercel.app'
-];
+// C2: danh sách origin lấy từ env ADMIN_CORS_ORIGINS (phân tách bằng dấu phẩy); origin lạ bị từ chối
+const allowedOrigins = (process.env.ADMIN_CORS_ORIGINS || 'http://localhost:4001,http://127.0.0.1:4001')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
 
 app.use(cors({
   origin: function (origin, callback) {
-    if (!origin || allowedOrigins.includes(origin) || origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:')) {
-      callback(null, true);
-    } else {
-      callback(null, true);
-    }
+    callback(null, !origin || allowedOrigins.includes(origin));
   },
   credentials: true,
   allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'userid', 'UserId', 'X-Requested-With', 'Origin'],
@@ -205,12 +199,17 @@ app.use(
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      sameSite: "lax",
+      sameSite: "strict", // C2
       secure: process.env.COOKIE_SECURE === "true",
       maxAge: 8 * 60 * 60 * 1000,
     },
   }),
 );
+
+// C2: chống CSRF (double-submit cookie XSRF_TOKEN) cho mọi request thay đổi dữ liệu bằng session
+const { issueCsrfCookie, requireCsrf } = require("./middleware/csrf");
+app.use(issueCsrfCookie({ secure: process.env.COOKIE_SECURE === "true" }));
+app.use(requireCsrf({ exempt: ["/login", "/register"] }));
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, "./public/uploads/"),
@@ -234,18 +233,72 @@ const checkLogin = (req, res, next) => {
   }
 
   // Strict role verification & account status check
-  if (user.role !== "Admin" || user.status === "locked" || user.isBanned === true) {
+  const deny = () => {
     if (isApi) {
       return res.status(403).json({ success: false, error: "Quyền truy cập bị từ chối: Yêu cầu quyền quản trị viên hợp lệ." });
     }
     return req.session.destroy(() => {
       res.redirect("/login");
     });
-  }
+  };
+  if (user.role !== "Admin" || user.status === "locked" || user.isBanned === true) return deny();
 
-  res.locals.user = user;
-  return next();
+  // C2: nạp lại quyền từ DB tối đa 5 phút/lần (admin bị khóa / hạ quyền mất phiên)
+  const checkedAt = Number(req.session.adminCheckedAt || 0);
+  if (Date.now() - checkedAt < 5 * 60 * 1000) {
+    res.locals.user = user;
+    return next();
+  }
+  return Promise.resolve(User.findById(user._id).select("role status isBanned isDeleted").lean())
+    .then((fresh) => {
+      if (!fresh || fresh.role !== "Admin" || fresh.status === "locked" || fresh.isBanned === true || fresh.isDeleted === true) {
+        return deny();
+      }
+      req.session.user = { ...user, role: fresh.role, status: fresh.status, isBanned: fresh.isBanned };
+      req.session.adminCheckedAt = Date.now();
+      res.locals.user = req.session.user;
+      return next();
+    })
+    .catch(() => (isApi
+      ? res.status(503).json({ success: false, error: "Không kiểm tra được quyền quản trị" })
+      : res.status(503).send("Không kiểm tra được quyền quản trị")));
 };
+
+// C2: admin app không tự xử lý tiền/trạng thái đơn. Các thao tác đó gọi API backend
+// (cùng logic transitionOrder / releaseEscrow / refundEscrow) bằng JWT admin ngắn hạn,
+// để không nhân bản code tiền. Cần BACKEND_API_URL và JWT_SECRET (giống backend).
+function signAdminJwt(payload, secret, ttlSeconds) {
+  const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64({ alg: "HS256", typ: "JWT" });
+  const body = b64({ ...payload, iat: now, exp: now + ttlSeconds });
+  const sig = require("crypto").createHmac("sha256", secret).update(`${head}.${body}`).digest("base64url");
+  return `${head}.${body}.${sig}`;
+}
+
+async function callBackendAsAdmin(req, method, apiPath, body) {
+  const base = String(process.env.BACKEND_API_URL || "").trim().replace(/\/+$/, "");
+  const secret = String(process.env.JWT_SECRET || "").trim();
+  if (!base || !secret) {
+    return { status: 503, data: { message: "Chưa cấu hình BACKEND_API_URL / JWT_SECRET cho admin app" } };
+  }
+  const fresh = await User.findById(req.session.user._id).select("role tokenVersion").lean();
+  if (!fresh || fresh.role !== "Admin") return { status: 403, data: { message: "Không có quyền quản trị" } };
+  const token = signAdminJwt(
+    { id: String(fresh._id), role: fresh.role, tv: typeof fresh.tokenVersion === "number" ? fresh.tokenVersion : 0 },
+    secret,
+    120,
+  );
+  const resp = await fetch(base + apiPath, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await resp.json().catch(() => ({}));
+  return { status: resp.status, data };
+}
+
+const wantsJsonReq = (req) => String(req.headers.accept || "").includes("application/json") || req.xhr;
 
 
 
@@ -381,6 +434,7 @@ app.post("/login", async (req, res) => {
       }
       // Chỉ lưu thông tin tối thiểu vào session, không lưu cả document (có mật khẩu)
       req.session.user = { _id: String(user._id), name: user.name, role: user.role, avatar: user.avatar };
+      req.session.adminCheckedAt = Date.now();
       res.redirect("/");
     } else {
       res.render("login", { error: "Sai tài khoản hoặc không phải Admin!" });
@@ -700,7 +754,7 @@ app.post("/admin/withdrawals/reject/:id", checkLogin, async (req, res) => {
 // 3. Commerce - Quản lý đơn hàng
 app.get("/orders", checkLogin, async (req, res) => {
   try {
-    const orders = await safeQuery('orders', () => Order.find()
+    const orders = await safeQuery('orders', () => Order.find({ isDeleted: { $ne: true } })
       .populate('buyer', 'name phone email')
       .populate('seller', 'name phone email')
       .sort({ createdAt: -1 }), []);
@@ -727,12 +781,46 @@ app.get("/order/:id", checkLogin, async (req, res) => {
   }
 });
 
+// C2: không xóa cứng; chỉ ẩn đơn đã kết thúc và không còn giữ tiền escrow
+const FINISHED_ORDER_STATUSES = ["Completed", "Cancelled", "Hoàn thành", "Đã thanh toán cho người bán", "Đã hủy", "Đã hủy (Chờ hoàn tiền)"];
 app.post("/admin/orders/delete/:id", checkLogin, async (req, res) => {
+  const fail = (status, message) => (wantsJsonReq(req) ? res.status(status).json({ success: false, message }) : res.status(status).send(message));
   try {
-    await Order.findByIdAndDelete(req.params.id);
-  } catch (e) { }
-  res.redirect("/orders");
+    if (!mongoose.Types.ObjectId.isValid(String(req.params.id))) return fail(404, "Không tìm thấy đơn hàng");
+    const order = await Order.findById(req.params.id).lean();
+    if (!order) return fail(404, "Không tìm thấy đơn hàng");
+    if (order.paymentStatus === "escrow") return fail(409, "Đơn hàng đang giữ tiền (escrow), hãy giải ngân hoặc hoàn tiền trước");
+    if (!FINISHED_ORDER_STATUSES.includes(order.status)) return fail(409, "Chỉ xóa được đơn hàng đã hoàn thành hoặc đã hủy");
+    await Order.updateOne({ _id: order._id, paymentStatus: { $ne: "escrow" } }, { $set: { isDeleted: true, deletedAt: new Date() } });
+    if (wantsJsonReq(req)) return res.json({ success: true });
+    return res.redirect("/orders");
+  } catch (e) {
+    return fail(500, "Lỗi khi xóa đơn hàng");
+  }
 });
+
+// C2: đổi trạng thái / giải ngân / hoàn tiền -> chuyển tiếp sang API backend
+app.post("/orders/update-status/:id", checkLogin, async (req, res) => {
+  try {
+    const { status, data } = await callBackendAsAdmin(req, "POST", `/api/admin/orders/${encodeURIComponent(req.params.id)}/status`, { status: req.body.status });
+    if (wantsJsonReq(req)) return res.status(status).json(data);
+    if (status >= 400) return res.status(status).send(data.message || "Không cập nhật được trạng thái");
+    return res.redirect("/orders");
+  } catch (e) {
+    return res.status(502).send("Không gọi được máy chủ backend");
+  }
+});
+
+for (const action of ["release-funds", "refund-order"]) {
+  app.post(`/api/admin/${action}/:orderId`, checkLogin, async (req, res) => {
+    try {
+      const { status, data } = await callBackendAsAdmin(req, "POST", `/api/admin/${action}/${encodeURIComponent(req.params.orderId)}`);
+      return res.status(status).json(data);
+    } catch (e) {
+      return res.status(502).json({ message: "Không gọi được máy chủ backend" });
+    }
+  });
+}
 
 // 4. Support - Báo cáo vi phạm
 app.get("/admin/reports", checkLogin, async (req, res) => {
@@ -953,7 +1041,7 @@ app.post("/api/admin/posts/hide/:id", checkLogin, async (req, res) => {
   }
 });
 
-app.get("/post/approve/:id", checkLogin, async (req, res) => {
+app.post("/post/approve/:id", checkLogin, async (req, res) => {
   try {
     await approveProduct(req.params.id);
     res.redirect("/posts");
@@ -962,7 +1050,7 @@ app.get("/post/approve/:id", checkLogin, async (req, res) => {
   }
 });
 
-app.get("/post/delete/:id", checkLogin, async (req, res) => {
+app.post("/post/delete/:id", checkLogin, async (req, res) => {
   try {
     // Soft hide instead of permanent delete
     await hideProduct(req.params.id);
@@ -1031,7 +1119,7 @@ app.post("/api/admin/users/toggle-lock/:id", checkLogin, async (req, res) => {
   }
 });
 
-app.get("/users/delete/:id", checkLogin, async (req, res) => {
+app.post("/users/delete/:id", checkLogin, async (req, res) => {
   try {
     // Soft lock instead of hard delete
     const user = await User.findById(req.params.id);
@@ -1150,7 +1238,7 @@ app.post("/categories/edit/:id", checkLogin, upload.single("image"), async (req,
   }
 });
 
-app.get("/categories/delete/:id", checkLogin, async (req, res) => {
+app.post("/categories/delete/:id", checkLogin, async (req, res) => {
   try {
     await Category.findByIdAndDelete(req.params.id);
     res.redirect("/categories");

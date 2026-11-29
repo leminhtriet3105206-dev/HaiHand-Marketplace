@@ -1785,34 +1785,22 @@ app.get('/api/orders/seller/:sellerId', protect, async (req, res) => {
 
 app.put('/api/orders/:orderId/confirm', protect, async (req, res) => {
   try {
-    const order = await Order.findById(req.params.orderId).populate('seller sellerId buyer buyerId');
+    const order = await Order.findById(req.params.orderId);
     if (!order) return res.status(404).json({ message: 'Không tìm thấy đơn hàng' });
 
-    const sellerRef = orderSellerId(order);
-    const isSellerOwner = sellerRef && (
-      req.user._id.equals ? req.user._id.equals(sellerRef) : req.user._id.toString() === sellerRef.toString()
-    );
     const isAdmin = req.user.role === 'Admin';
-
+    const isSellerOwner = String(orderSellerId(order)) === String(req.user._id);
     if (!isSellerOwner && !isAdmin) {
       return res.status(403).json({ message: 'Đơn hàng này không thuộc Shop của bạn' });
     }
 
-    const current = canonicalStatus(order.status);
-    if (!['Pending'].includes(current)) {
-      return res.status(400).json({ message: 'Trạng thái đơn hàng không hợp lệ để xác nhận' });
-    }
-    order.status = 'Processing';
-    await order.save();
-
-    await Notification.create({
-      title: '📦 Người bán đã chốt đơn!',
-      message: `Shop đã xác nhận đơn hàng #${order._id.toString().slice(-6).toUpperCase()}.`,
-      orderId: order._id
-    });
-
-    res.status(200).json({ message: 'Đã xác nhận đơn hàng!', order });
-  } catch (error) { res.status(500).json({ message: 'Lỗi xác nhận đơn' }); }
+    // B4: Pending -> Processing qua transitionOrder (chỉ COD hoặc đã escrow); thông báo gửi đúng người mua
+    const updated = await transitionOrder(order._id, 'Processing', { role: isSellerOwner ? 'seller' : 'admin', userId: req.user._id });
+    res.status(200).json({ message: 'Đã xác nhận đơn hàng!', order: updated });
+  } catch (error) {
+    if (error instanceof OrderError) return res.status(error.status).json({ message: error.message, code: error.code });
+    res.status(500).json({ message: 'Lỗi xác nhận đơn' });
+  }
 });
 
 
@@ -1854,27 +1842,25 @@ app.put('/api/orders/:orderId/receive', protect, async (req, res) => {
     const order = await Order.findById(req.params.orderId);
     if (!order) return res.status(404).json({ message: 'Không tìm thấy đơn hàng' });
 
-    const buyerRef = orderBuyerId(order);
-    const isBuyerOwner = buyerRef && (
-      req.user._id.equals ? req.user._id.equals(buyerRef) : req.user._id.toString() === buyerRef.toString()
-    );
     const isAdmin = req.user.role === 'Admin';
-
+    const isBuyerOwner = String(orderBuyerId(order)) === String(req.user._id);
     if (!isBuyerOwner && !isAdmin) {
       return res.status(403).json({ message: 'Bạn không phải là người mua của đơn hàng này' });
     }
 
+    // B4: người mua bấm "Đã nhận hàng": Shipped -> Delivered -> Completed, hoặc Delivered -> Completed
+    const actor = { role: isBuyerOwner ? 'buyer' : 'admin', userId: req.user._id };
     const current = canonicalStatus(order.status);
     if (!['Shipped', 'Delivered'].includes(current)) {
       return res.status(400).json({ message: 'Đơn hàng chưa được giao, không thể xác nhận!' });
     }
-
-    order.status = current === 'Shipped' ? 'Delivered' : 'Completed';
-    if (order.status === 'Delivered') order.deliveredAt = new Date();
-    if (order.status === 'Completed') order.completedAt = new Date();
-    await order.save();
-    res.status(200).json({ message: 'Cảm ơn bạn đã xác nhận nhận hàng!', order });
-  } catch (error) { res.status(500).json({ error: 'Lỗi xác nhận' }); }
+    if (current === 'Shipped') await transitionOrder(order._id, 'Delivered', actor, { silent: true });
+    const updated = await transitionOrder(order._id, 'Completed', actor);
+    res.status(200).json({ message: 'Cảm ơn bạn đã xác nhận nhận hàng!', order: updated });
+  } catch (error) {
+    if (error instanceof OrderError) return res.status(error.status).json({ message: error.message, code: error.code });
+    res.status(500).json({ error: 'Lỗi xác nhận' });
+  }
 });
 
 app.get('/api/users/:userId/orders', protect, async (req, res) => {

@@ -16,7 +16,7 @@ const { pickAddressFields, formatAddress, isCompleteAddress } = require('../mode
 const { trackServerEvent } = require('../analytics/track');
 const { feePercentFromSetting, orderSellerReceive } = require('../utils/fees');
 const { checkPrice, checkStock } = require('../utils/productInput');
-const { cancelOrder, transitionOrder, OrderError } = require('../services/orderService');
+const { cancelOrder, transitionOrder, OrderError, ORDER_TRANSITIONS } = require('../services/orderService');
 
 module.exports = function createSellerRouter({ upload, sendNotification, sendAdminNotification, io }) {
   const router = express.Router();
@@ -502,65 +502,47 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
         }
       }
 
-      const allowed = {
-        Pending: ['Processing', 'Cancelled'],
-        Processing: ['Shipped', 'Cancelled'],
-        Shipped: ['Delivered'],
-        Delivered: ['Completed']
-      };
-
-      if (!allowed[current] || !allowed[current].includes(next)) {
+      // B4: người bán chỉ được chuẩn bị hàng (Processing) và giao cho vận chuyển (Shipped).
+      // Delivered do webhook GHN / người mua xác nhận; Completed do người mua bấm "Đã nhận hàng".
+      if (!['Processing', 'Shipped'].includes(next)) {
+        return res.status(400).json({ message: `Người bán không thể chuyển đơn sang ${next}` });
+      }
+      if (!ORDER_TRANSITIONS[current] || !ORDER_TRANSITIONS[current].includes(next)) {
         return res.status(400).json({ message: `Không thể chuyển từ ${current} sang ${next}` });
       }
-
-      if (next === 'Cancelled' && ['Shipped', 'Delivered', 'Completed'].includes(current)) {
-        return res.status(400).json({ message: 'Không thể hủy đơn đang giao / đã hoàn tất' });
+      if (next === 'Processing' && order.paymentMethod !== 'COD' && order.paymentStatus !== 'escrow') {
+        return res.status(400).json({ message: 'Đơn hàng chưa được thanh toán thành công, chưa thể chuẩn bị hàng' });
       }
 
       // If transitioning to Shipped or Processing and order does not have a carrier shipment yet,
       // invoke shipping service (GHN or configured carrier) to register shipment with carrier API
+      const set = {};
       if ((next === 'Shipped' || next === 'Processing') && (!order.shippingCode || !order.shipment?.trackingCode)) {
         try {
           const shipmentResult = await shippingService.createShipmentForOrder(order);
           if (shipmentResult) {
-            order.shipment = shipmentResult;
-            order.shippingCode = shipmentResult.trackingCode || shippingCode || order.shippingCode;
-            order.shippingCarrier = shipmentResult.carrier || shippingCarrier || order.shippingCarrier;
+            set.shipment = shipmentResult;
+            set.shippingCode = shipmentResult.trackingCode || shippingCode || order.shippingCode;
+            set.shippingCarrier = shipmentResult.carrier || shippingCarrier || order.shippingCarrier;
           }
         } catch (shipErr) {
           console.warn('⚠️ [Shipping] Error creating carrier shipment during status update:', shipErr.message);
-          if (shippingCode) order.shippingCode = shippingCode;
-          if (shippingCarrier) order.shippingCarrier = shippingCarrier;
+          if (shippingCode) set.shippingCode = shippingCode;
+          if (shippingCarrier) set.shippingCarrier = shippingCarrier;
         }
       }
+      if (shippingCode && !order.shippingCode && !set.shippingCode) set.shippingCode = shippingCode;
+      if (shippingCarrier && !order.shippingCarrier && !set.shippingCarrier) set.shippingCarrier = shippingCarrier;
 
-      order.status = next;
-      if (shippingCode && !order.shippingCode) order.shippingCode = shippingCode;
-      if (shippingCarrier && !order.shippingCarrier) order.shippingCarrier = shippingCarrier;
-      if (next === 'Delivered') order.deliveredAt = new Date();
-      if (next === 'Completed') order.completedAt = new Date();
-      if (next === 'Cancelled') {
-        order.cancelledAt = new Date();
-        order.cancelReason = req.body.cancelReason || '';
-        trackServerEvent('order_cancelled', {
-          userId: orderBuyerId(order),
-          props: { orderId: order._id, by: 'seller' }
-        });
-      }
-      await order.save();
-
-      const buyerId = orderBuyerId(order);
-      if (sendNotification && buyerId) {
-        await sendNotification(
-          buyerId,
-          'Cập nhật đơn hàng',
-          `Đơn #${order._id.toString().slice(-6).toUpperCase()} đã chuyển sang ${next}.`,
-          'ORDER',
-          '/profile?tab=orders_buy'
-        );
+      let updated;
+      try {
+        updated = await transitionOrder(order._id, next, { role: 'seller', userId: req.user._id }, { set });
+      } catch (err) {
+        if (err instanceof OrderError) return res.status(err.status).json({ message: err.message, code: err.code });
+        throw err;
       }
 
-      res.json({ message: 'Đã cập nhật đơn hàng', order });
+      res.json({ message: 'Đã cập nhật đơn hàng', order: updated });
     } catch (error) {
       res.status(500).json({ message: 'Lỗi cập nhật đơn hàng: ' + error.message });
     }
@@ -607,18 +589,28 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       // Call shipping service to create shipment (GHN or Mock)
       const shipmentResult = await shippingService.createShipmentForOrder(order);
 
-      order.shipment = shipmentResult;
-      order.shippingCode = shipmentResult.trackingCode || '';
-      order.shippingCarrier = shipmentResult.carrier || 'Giao Hàng Nhanh';
-      order.status = 'Processing'; // Đang chuẩn bị hàng
-      await order.save();
+      // B4: chuyển Processing qua transitionOrder (cổng nguyên tử Pending + đã thanh toán / COD)
+      let updated;
+      try {
+        updated = await transitionOrder(order._id, 'Processing', { role: 'seller', userId: req.user._id }, {
+          silent: true,
+          set: {
+            shipment: shipmentResult,
+            shippingCode: shipmentResult.trackingCode || '',
+            shippingCarrier: shipmentResult.carrier || 'Giao Hàng Nhanh'
+          }
+        });
+      } catch (err) {
+        if (err instanceof OrderError) return res.status(err.status).json({ message: err.message, code: err.code });
+        throw err;
+      }
 
-      const buyerId = orderBuyerId(order);
+      const buyerId = orderBuyerId(updated);
       if (sendNotification && buyerId) {
         await sendNotification(
           buyerId,
           '📦 Shop đang chuẩn bị hàng',
-          `Đơn hàng #${order._id.toString().slice(-6).toUpperCase()} đã được Shop chuẩn bị với mã vận đơn ${order.shippingCode} (${order.shippingCarrier}).`,
+          `Đơn hàng #${updated._id.toString().slice(-6).toUpperCase()} đã được Shop chuẩn bị với mã vận đơn ${updated.shippingCode} (${updated.shippingCarrier}).`,
           'ORDER',
           '/profile?tab=orders_buy'
         );
@@ -627,9 +619,9 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       return res.status(200).json({
         success: true,
         message: '🎉 Chuẩn bị hàng thành công! Đã tạo mã vận đơn từ hãng vận chuyển.',
-        trackingCode: order.shippingCode,
-        carrier: order.shippingCarrier,
-        order
+        trackingCode: updated.shippingCode,
+        carrier: updated.shippingCarrier,
+        order: updated
       });
     } catch (error) {
       console.error('Prepare order error:', error);

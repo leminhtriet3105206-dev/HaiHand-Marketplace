@@ -72,22 +72,23 @@
 
                             <!-- Status -->
                             <td class="px-6 py-4 text-center">
-                                <% if (order.status === 'Đã thanh toán cho người bán' || order.status === 'Đã hủy' || order.status === 'Hoàn thành') { %>
+                                <% const lockedStatuses = ['Đã thanh toán cho người bán', 'Đã hủy', 'Đã hủy (Chờ hoàn tiền)', 'Hoàn thành', 'Completed', 'Cancelled']; %>
+                                <% if (lockedStatuses.includes(order.status)) { %>
                                     <span class="px-3 py-1 rounded-full text-[10px] font-bold uppercase inline-block
-                                        <%= order.status.includes('thanh toán') || order.status === 'Hoàn thành' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800' %>">
+                                        <%= order.status.includes('thanh toán') || order.status === 'Hoàn thành' || order.status === 'Completed' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800' %>">
                                         <%= order.status %> 🔒
                                     </span>
                                 <% } else { %>
                                     <form action="/orders/update-status/<%= order._id %>" method="POST" class="inline-block">
                                         <select name="status" onchange="this.form.submit()" 
                                                 class="px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase border border-amber-200 dark:border-amber-800/60 cursor-pointer shadow-sm transition-all bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 outline-none">
-                                            <option value="Chờ xác nhận" <%= order.status === 'Chờ xác nhận' ? 'selected' : '' %>>Chờ xác nhận</option>
-                                            <option value="Đã thanh toán (Admin giữ tiền)" <%= order.status === 'Đã thanh toán (Admin giữ tiền)' ? 'selected' : '' %>>Đã thanh toán</option>
-                                            <option value="Người bán đã chuẩn bị hàng" <%= order.status === 'Người bán đã chuẩn bị hàng' ? 'selected' : '' %>>Người bán chuẩn bị xong</option>
-                                            <option value="Đang giao hàng" <%= order.status === 'Đang giao hàng' ? 'selected' : '' %>>Đang giao hàng</option>
-                                            <option value="Hoàn thành" <%= order.status === 'Hoàn thành' ? 'selected' : '' %>>Hoàn thành</option>
-                                            <option value="Đã hủy (Chờ hoàn tiền)" <%= order.status === 'Đã hủy (Chờ hoàn tiền)' ? 'selected' : '' %>>Chờ hoàn tiền</option>
-                                            <option value="Đã hủy" <%= order.status === 'Đã hủy' ? 'selected' : '' %>>Đã hủy</option>
+                                            <% const canon = ({ 'Chờ xác nhận': 'Pending', 'Chờ thanh toán VNPay': 'Pending', 'Đã thanh toán (Admin giữ tiền)': 'Pending', 'Người bán đã chuẩn bị hàng': 'Processing', 'Đang giao hàng': 'Shipped', 'Đang giao': 'Shipped' })[order.status] || order.status; %>
+                                            <option value="Pending" <%= canon === 'Pending' ? 'selected' : '' %>>Chờ xác nhận</option>
+                                            <option value="Processing" <%= canon === 'Processing' ? 'selected' : '' %>>Người bán chuẩn bị hàng</option>
+                                            <option value="Shipped" <%= canon === 'Shipped' ? 'selected' : '' %>>Đang giao hàng</option>
+                                            <option value="Delivered" <%= canon === 'Delivered' ? 'selected' : '' %>>Đã giao hàng</option>
+                                            <option value="Completed">Hoàn thành</option>
+                                            <option value="Cancelled">Hủy đơn (hoàn tiền nếu đã thanh toán)</option>
                                         </select>
                                     </form>
                                 <% } %>
@@ -101,7 +102,7 @@
                                     Chi tiết
                                 </button>
 
-                                <% if (order.status === 'Hoàn thành') { %>
+                                <% if ((order.status === 'Hoàn thành' || order.status === 'Completed') && order.paymentStatus === 'escrow') { %>
                                     <button onclick="releaseFunds('<%= order._id %>')" 
                                             class="bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-emerald-700 shadow-sm transition-all">
                                         Giải ngân

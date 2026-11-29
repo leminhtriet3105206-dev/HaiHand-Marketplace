@@ -153,6 +153,18 @@ export default function ProfilePage() {
       }
   };
 
+  const handleConfirmReceived = async (orderId) => {
+      if (!window.confirm('Bạn đã nhận được hàng và hài lòng với đơn này?')) return;
+      try {
+          const res = await axiosClient.put(`/api/orders/${orderId}/receive`);
+          const updated = res.data && res.data.order;
+          setMyOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, ...(updated || {}), status: (updated && updated.status) || 'Completed', canonicalStatus: undefined } : o)));
+          toast.success('Cảm ơn bạn', 'Đã xác nhận nhận hàng!');
+      } catch (err) {
+          toast.error('Lỗi', err.response?.data?.message || 'Không xác nhận được đơn hàng');
+      }
+  };
+
   const getStatusBadge = (status) => {
       switch (status) {
           case 'Pending':
@@ -504,6 +516,17 @@ export default function ProfilePage() {
                                                 <i className="fas fa-route mr-1.5"></i>
                                                 Theo dõi vận đơn & Chi tiết
                                             </button>
+                                            {/* B4: người mua xác nhận đã nhận hàng -> đơn Hoàn thành */}
+                                            {['Shipped', 'Delivered'].includes(st) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleConfirmReceived(order._id)}
+                                                    className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors"
+                                                >
+                                                    <i className="fas fa-check mr-1.5"></i>
+                                                    Đã nhận hàng
+                                                </button>
+                                            )}
                                             <div className="flex items-center gap-2">
                                                 <span className="text-xs font-bold text-stone-500">Tổng thanh toán:</span>
                                                 <span className="text-lg font-black text-orange-600">

@@ -571,30 +571,17 @@ const SellerOrders = () => {
                                         </>
                                     )}
 
+                                    {/* B4: Đã giao do GHN / người mua xác nhận, Hoàn thành do người mua bấm "Đã nhận hàng" */}
                                     {st === 'Shipped' && (
-                                        <button
-                                            onClick={async () => {
-                                                const ok = await confirm(`Xác nhận khách đã nhận đơn #${order._id.slice(-6).toUpperCase()}?`);
-                                                if (ok) handleUpdateStatus(order._id, 'Delivered');
-                                            }}
-                                            className="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all"
-                                        >
-                                            <i className="fas fa-box-check mr-1.5"></i>
-                                            Xác nhận Khách đã nhận hàng
-                                        </button>
+                                        <span className="text-xs font-bold text-indigo-600 flex items-center gap-1.5">
+                                            <i className="fas fa-truck"></i> Đang giao, chờ đơn vị vận chuyển / khách xác nhận
+                                        </span>
                                     )}
 
                                     {st === 'Delivered' && (
-                                        <button
-                                            onClick={async () => {
-                                                const ok = await confirm(`Xác nhận hoàn tất và giải ngân đơn #${order._id.slice(-6).toUpperCase()}?`);
-                                                if (ok) handleUpdateStatus(order._id, 'Completed');
-                                            }}
-                                            className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all"
-                                        >
-                                            <i className="fas fa-check-double mr-1.5"></i>
-                                            Hoàn tất đơn hàng
-                                        </button>
+                                        <span className="text-xs font-bold text-teal-600 flex items-center gap-1.5">
+                                            <i className="fas fa-box-open"></i> Đã giao, chờ khách xác nhận hoàn tất
+                                        </span>
                                     )}
 
                                     {st === 'Completed' && (

@@ -435,17 +435,14 @@ function createAdminPortalRouter({
     try {
       const order = await Order.findById(req.params.id);
       if (!order) return res.status(404).send('Không tìm thấy đơn hàng');
-      if (order.status === 'Đã thanh toán cho người bán' || order.status === 'Đã hủy') {
-        return res.status(400).send('Không thể thay đổi trạng thái của đơn hàng đã được CHỐT SỔ hoặc ĐÃ HỦY!');
-      }
       const target = canonicalStatus(req.body.status);
       if (target === 'Cancelled') {
         // B3: admin hủy đơn -> cancelOrder (hoàn tiền escrow, trả kho)
         await cancelOrder(order._id, { by: { role: 'admin', userId: req.session && req.session.user && req.session.user._id }, reason: 'Admin hủy đơn' });
         return res.redirect('/orders');
       }
-      order.status = req.body.status;
-      await order.save();
+      // B4: các trạng thái khác đi qua transitionOrder (bảng chuyển trạng thái, cổng nguyên tử)
+      await transitionOrder(order._id, target, { role: 'admin', userId: req.session && req.session.user && req.session.user._id });
       res.redirect('/orders');
     } catch (error) {
       if (error instanceof OrderError) return res.status(error.status).send(error.message);

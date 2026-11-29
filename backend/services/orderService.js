@@ -1,6 +1,8 @@
 /**
  * B3 + B4 – Nghiệp vụ trạng thái đơn hàng tập trung.
  *
+ * - transitionOrder(): mọi thay đổi trạng thái đi qua bảng ORDER_TRANSITIONS, theo vai trò,
+ *   bằng cổng nguyên tử findOneAndUpdate (status hiện tại phải khớp).
  * - cancelOrder(): hủy đơn nguyên tử; hoàn tiền escrow đúng 1 lần; trả kho chỉ khi đã trừ kho.
  */
 const Order = require('../models/Order');
@@ -94,6 +96,49 @@ async function loadOrder(orderOrId) {
   const order = await Order.findById(id);
   if (!order) throw new OrderError(404, 'Không tìm thấy đơn hàng', 'NOT_FOUND');
   return order;
+}
+
+/**
+ * Chuyển trạng thái đơn theo bảng ORDER_TRANSITIONS.
+ * @param actor { role: 'buyer'|'seller'|'admin'|'system', userId }
+ * @param opts.set  field ghi kèm trong cùng cổng nguyên tử (vd. thông tin vận đơn)
+ */
+async function transitionOrder(orderId, to, actor, opts = {}) {
+  if (to === 'Cancelled') return (await cancelOrder(orderId, { by: actor, reason: opts.reason })).order;
+
+  const order = await loadOrder(orderId);
+  assertActor(order, actor);
+
+  const from = canonicalStatus(order.status);
+  if (!ORDER_TRANSITIONS[from] || !ORDER_TRANSITIONS[from].includes(to)) {
+    throw new OrderError(409, `Không thể chuyển đơn từ ${STATUS_LABEL[from] || from} sang ${STATUS_LABEL[to] || to}`, 'INVALID_TRANSITION');
+  }
+  if (!(ROLES_FOR_TARGET[to] || []).includes(actor.role)) {
+    throw new OrderError(403, `Bạn không được chuyển đơn sang ${STATUS_LABEL[to] || to}`, 'ROLE_NOT_ALLOWED');
+  }
+
+  const filter = { _id: order._id, status: { $in: statusesFor(from) } };
+  if (to === 'Processing') {
+    // Chỉ chuẩn bị hàng khi là COD hoặc tiền đã vào escrow
+    if (order.paymentMethod !== 'COD' && order.paymentStatus !== 'escrow') {
+      throw new OrderError(400, 'Đơn hàng chưa được thanh toán thành công, chưa thể chuẩn bị hàng', 'NOT_PAID');
+    }
+    filter.$or = [{ paymentMethod: 'COD' }, { paymentStatus: 'escrow' }];
+  }
+
+  const set = { ...(opts.set || {}), status: to };
+  if (to === 'Delivered') set.deliveredAt = new Date();
+  if (to === 'Completed') set.completedAt = new Date();
+
+  const updated = await Order.findOneAndUpdate(filter, { $set: set }, { new: true });
+  if (!updated) throw new OrderError(409, 'Đơn hàng vừa được cập nhật bởi thao tác khác, vui lòng tải lại', 'CONFLICT');
+
+  if (!opts.silent) {
+    const msg = `Đơn #${shortId(updated)} đã chuyển sang "${STATUS_LABEL[to]}".`;
+    if (actor.role !== 'buyer') await notify(orderBuyerId(updated), 'Cập nhật đơn hàng', msg, '/profile?tab=orders_buy');
+    if (actor.role !== 'seller') await notify(orderSellerId(updated), 'Cập nhật đơn hàng', msg, '/seller-channel/orders');
+  }
+  return updated;
 }
 
 /** Trừ pendingBalance người bán, không để âm. */
@@ -206,6 +251,7 @@ module.exports = {
   AUTO_COMPLETE_DAYS,
   OrderError,
   statusesFor,
+  transitionOrder,
   cancelOrder,
   refundEscrow,
   decreasePendingBalance

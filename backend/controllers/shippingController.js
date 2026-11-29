@@ -21,7 +21,11 @@ try {
   };
 }
 const Order = require('../models/Order');
+const User = require('../models/User');
 const { handleGHNWebhook } = require('./webhookController');
+const { sellerOrigin } = require('../services/shipping');
+const { transitionOrder, OrderError } = require('../services/orderService');
+const { canonicalStatus, orderSellerId } = require('../utils/b2c');
 
 /**
  * Controller: Tạo đơn giao hàng GHN (Giao Hàng Nhanh)
@@ -47,6 +51,13 @@ const createShipmentGHN = async (req, res) => {
       });
     }
 
+    // B4: chỉ người bán của đơn (hoặc Admin) được tạo vận đơn
+    const sellerRef = orderSellerId(order);
+    const isAdmin = req.user && req.user.role === 'Admin';
+    if (!req.user || (!isAdmin && String(sellerRef && (sellerRef._id || sellerRef)) !== String(req.user._id))) {
+      return res.status(403).json({ success: false, message: 'Đơn này không thuộc Shop bạn' });
+    }
+
     // Nếu đơn đã có trackingCode hoặc đã được tạo GHN trước đó
     if (order.trackingCode || (order.shipment && order.shipment.trackingCode)) {
       const existingCode = order.trackingCode || order.shipment.trackingCode;
@@ -58,7 +69,22 @@ const createShipmentGHN = async (req, res) => {
       });
     }
 
-    // 2. Trích xuất thông tin người nhận kèm Fallback an toàn
+    // B4: chỉ tạo vận đơn cho đơn 'Pending' đã thanh toán (hoặc COD)
+    if (canonicalStatus(order.status) !== 'Pending') {
+      return res.status(400).json({ success: false, message: 'Chỉ tạo vận đơn cho đơn hàng đang chờ xác nhận' });
+    }
+    if (order.paymentMethod !== 'COD' && order.paymentStatus !== 'escrow') {
+      return res.status(400).json({ success: false, message: 'Đơn hàng chưa được thanh toán thành công, không thể tạo vận đơn!' });
+    }
+
+    // B4: địa chỉ lấy hàng thật của Shop (không dùng địa chỉ/SĐT gán cứng)
+    const sellerDoc = await User.findById(sellerRef && (sellerRef._id || sellerRef)).select('name phone shopInfo addresses');
+    const from = sellerOrigin(sellerDoc);
+    if (!from) {
+      return res.status(400).json({ success: false, message: 'Shop chưa thiết lập địa chỉ lấy hàng (Cài đặt Shop)' });
+    }
+
+    // 2. Trích xuất thông tin người nhận
     const shippingAddr = order.shippingAddress || {};
 
     const to_name = String(
@@ -99,29 +125,33 @@ const createShipmentGHN = async (req, res) => {
       });
     }
 
-    // Chuẩn hóa SĐT 10 số hợp lệ cho GHN
-    let to_phone = rawPhone.startsWith('84') && rawPhone.length === 11
+    // Chuẩn hóa SĐT 10 số hợp lệ cho GHN (B4: sai thì báo lỗi, không thay bằng số gán cứng)
+    const to_phone = rawPhone.startsWith('84') && rawPhone.length === 11
       ? '0' + rawPhone.slice(2)
       : rawPhone;
     if (!/^0(3|5|7|8|9)\d{8}$/.test(to_phone)) {
-      to_phone = '0987654321';
+      return res.status(400).json({
+        success: false,
+        message: 'Số điện thoại người nhận không hợp lệ để tạo vận đơn GHN!'
+      });
     }
 
-    // Ép kiểu rõ ràng theo đúng yêu cầu GHN API:
-    // - to_district_id: Integer (parseInt(..., 10), fallback 1442)
-    // - to_ward_code: String (String(...), fallback '20308' / '20101')
+    // Ép kiểu rõ ràng theo đúng yêu cầu GHN API (B4: thiếu quận/phường thì báo lỗi, không gán mặc định)
     const parsedDistrictId = parseInt(shippingAddr.districtId ?? order.toDistrictId, 10);
-    const to_district_id = Number.isInteger(parsedDistrictId) && parsedDistrictId > 0
-      ? parsedDistrictId
-      : 1442;
-
     const rawWardCode = shippingAddr.wardCode ?? order.toWardCode;
-    const to_ward_code = rawWardCode ? String(rawWardCode).trim() : '20308';
+    if (!Number.isInteger(parsedDistrictId) || parsedDistrictId <= 0 || !rawWardCode) {
+      return res.status(400).json({
+        success: false,
+        message: 'Đơn hàng thiếu Quận/Huyện hoặc Phường/Xã người nhận để tạo vận đơn GHN!'
+      });
+    }
+    const to_district_id = parsedDistrictId;
+    const to_ward_code = String(rawWardCode).trim();
 
     // Tên Phường/Quận/Tỉnh (bắt buộc cho các tài khoản GHN tạo sau ngày 22/09/2026)
-    const to_ward_name = String(shippingAddr.wardName || 'Phường Bến Nghé').trim();
-    const to_district_name = String(shippingAddr.districtName || 'Quận 1').trim();
-    const to_province_name = String(shippingAddr.provinceName || 'Hồ Chí Minh').trim();
+    const to_ward_name = String(shippingAddr.wardName || '').trim();
+    const to_district_name = String(shippingAddr.districtName || '').trim();
+    const to_province_name = String(shippingAddr.provinceName || '').trim();
 
     // 3. Chuẩn bị danh sách sản phẩm và tính tổng khối lượng (weight là Integer, fallback 200)
     const rawItems = (order.orderItems && order.orderItems.length > 0)
@@ -171,12 +201,12 @@ const createShipmentGHN = async (req, res) => {
       required_note: 'KHONGCHOXEMHANG',
       client_order_code: String(order._id),
       // Thông tin kho gửi (From) đầy đủ cho các Shop mới tạo trên GHN
-      from_name: 'Shop HaiHand',
-      from_phone: '0901234567',
-      from_address: '123 Đường Nguyễn Huệ',
-      from_ward_name: 'Phường Bến Nghé',
-      from_district_name: 'Quận 1',
-      from_province_name: 'Hồ Chí Minh',
+      from_name: from.fullName,
+      from_phone: from.phone,
+      from_address: from.street,
+      from_ward_name: from.wardName,
+      from_district_name: from.districtName,
+      from_province_name: from.provinceName,
       // Thông tin người nhận (To)
       to_name,
       to_phone,
@@ -208,45 +238,15 @@ const createShipmentGHN = async (req, res) => {
 
     const ghnEndpoint = 'https://dev-online-gateway.ghn.vn/shiip/public-api/v2/shipping-order/create';
 
-    let response;
-    try {
-      response = await axios.post(ghnEndpoint, payload, {
-        headers: {
-          'Content-Type': 'application/json',
-          Token: ghnToken,
-          ShopId: String(ghnShopId)
-        },
-        timeout: 15000
-      });
-    } catch (firstErr) {
-      // Tự động phục hồi (Self-healing) ở môi trường chạy thực tế nếu:
-      // 1) GHN_SHOP_ID trong .env đang để nhầm client_id (2543805) thay vì shop_id thật (233443)
-      // 2) Tài khoản GHN tạo sau 22/09/2026 từ chối mã phường cũ (to_ward_code='20308' hoặc mã mock 6 số)
-      if (process.env.NODE_ENV !== 'test' && firstErr.response?.status === 400) {
-        console.log('GHN API Error (First Attempt):', firstErr.response?.data || firstErr.message);
-
-        let resolvedShopId = String(ghnShopId) === '2543805' ? '233443' : String(ghnShopId);
-        const fallbackPayload = {
-          ...payload,
-          to_district_id: 1442,
-          to_ward_code: '20101',
-          to_ward_name: 'Phường Bến Nghé',
-          to_district_name: 'Quận 1',
-          to_province_name: 'Hồ Chí Minh'
-        };
-
-        response = await axios.post(ghnEndpoint, fallbackPayload, {
-          headers: {
-            'Content-Type': 'application/json',
-            Token: ghnToken,
-            ShopId: resolvedShopId
-          },
-          timeout: 15000
-        });
-      } else {
-        throw firstErr;
-      }
-    }
+    // B4: bỏ cơ chế "tự phục hồi" gửi lại với quận/phường và ShopId gán cứng
+    const response = await axios.post(ghnEndpoint, payload, {
+      headers: {
+        'Content-Type': 'application/json',
+        Token: ghnToken,
+        ShopId: String(ghnShopId)
+      },
+      timeout: 15000
+    });
 
     const ghnData = response.data;
     const order_code = ghnData?.data?.order_code || ghnData?.order_code;
@@ -259,26 +259,29 @@ const createShipmentGHN = async (req, res) => {
       });
     }
 
-    // 6. Cập nhật Order vào Database
-    order.trackingCode = order_code;
-    order.shippingCode = order_code;
-    order.status = 'Processing';
-    order.shippingCarrier = 'Giao Hàng Nhanh (GHN)';
-    order.shippingStatus = order.shippingStatus || 'ready_to_pick';
-
-    if (!order.shipment) {
-      order.shipment = {};
-    }
-    order.shipment.provider = 'ghn';
-    order.shipment.trackingCode = order_code;
-    order.shipment.fee = ghnData?.data?.total_fee || 0;
+    // 6. Cập nhật Order: B4 chuyển Pending -> Processing qua transitionOrder (cổng nguyên tử)
+    const shipment = {
+      ...(order.shipment && typeof order.shipment.toObject === 'function' ? order.shipment.toObject() : (order.shipment || {})),
+      provider: 'ghn',
+      trackingCode: order_code,
+      fee: ghnData?.data?.total_fee || 0,
+      createdAt: new Date(),
+      raw: ghnData.data
+    };
     if (ghnData?.data?.expected_delivery_time) {
-      order.shipment.expectedDeliveryTime = new Date(ghnData.data.expected_delivery_time);
+      shipment.expectedDeliveryTime = new Date(ghnData.data.expected_delivery_time);
     }
-    order.shipment.createdAt = new Date();
-    order.shipment.raw = ghnData.data;
-
-    await order.save();
+    const actor = isAdmin ? { role: 'admin', userId: req.user._id } : { role: 'seller', userId: req.user._id };
+    const updatedOrder = await transitionOrder(order._id, 'Processing', actor, {
+      silent: true,
+      set: {
+        trackingCode: order_code,
+        shippingCode: order_code,
+        shippingCarrier: 'Giao Hàng Nhanh (GHN)',
+        shippingStatus: order.shippingStatus || 'ready_to_pick',
+        shipment
+      }
+    });
 
     // 7. Gửi thông báo đến người mua (nếu có service thông báo)
     try {
@@ -302,10 +305,13 @@ const createShipmentGHN = async (req, res) => {
       message: 'Tạo đơn giao hàng GHN thành công!',
       order_code,
       trackingCode: order_code,
-      order
+      order: updatedOrder
     });
 
   } catch (error) {
+    if (error instanceof OrderError) {
+      return res.status(error.status).json({ success: false, message: error.message, code: error.code });
+    }
     // 1. Log chính xác lỗi từ GHN ra terminal backend
     console.log('GHN API Error:', error.response?.data || error.message);
 

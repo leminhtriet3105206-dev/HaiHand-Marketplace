@@ -2360,13 +2360,17 @@ app.post('/api/vnpay/verify', async (req, res) => {
           ordersCount: result.orders?.length || 0
         });
       } else {
-        session.status = 'failed';
-        session.gatewayPayload = { vnp_Params, responseCode };
-        await session.save();
+        // B1: chỉ phiên còn 'pending' mới chuyển 'failed'; không đụng đơn đã thanh toán
+        const failed = await PaymentSession.findOneAndUpdate(
+          { parentOrderId: orderId, status: 'pending' },
+          { $set: { status: 'failed', gatewayPayload: { vnp_Params, responseCode } } },
+          { new: true }
+        );
+        if (!failed) return res.status(400).json({ message: 'Giao dịch thất bại hoặc đã bị khách hủy!' });
 
         await Order.updateMany(
-          { _id: { $in: session.orderIds } },
-          { $set: { status: 'Cancelled', cancelReason: 'Thanh toán VNPay không thành công hoặc khách hủy' } }
+          { _id: { $in: session.orderIds }, paymentStatus: 'unpaid' },
+          { $set: { status: 'Cancelled', cancelledAt: new Date(), cancelReason: 'Thanh toán VNPay không thành công hoặc khách hủy' } }
         );
         for (const oid of session.orderIds || []) {
           trackServerEvent('payment_failed', { userId: session.buyer, props: { orderId: oid, method: 'VNPAY' } });

@@ -88,12 +88,42 @@ async function markSoldOut(productIds) {
   );
 }
 
+const CANCELLED_ORDER_STATUSES = ['Cancelled', 'Đã hủy', 'Đã hủy (Chờ hoàn tiền)'];
+
+/**
+ * B1: tiền về cho một đơn đã bị hủy trước đó (vd. khách hủy đơn VNPAY rồi vẫn thanh toán).
+ * Cổng 'unpaid' -> 'refunded' rồi cộng lại ví người mua đúng một lần.
+ */
+async function refundLatePayment(orderId, session) {
+  const order = await Order.findOneAndUpdate(
+    { _id: orderId, paymentStatus: 'unpaid', status: { $in: CANCELLED_ORDER_STATUSES } },
+    { $set: { paymentStatus: 'refunded', paidAt: new Date(), refundedAt: new Date() } },
+    { new: true }
+  );
+  if (!order) return null;
+  const amount = Math.round(Number(order.totalPrice) || 0);
+  const buyerId = order.buyerId || order.buyer || session.buyer;
+  await User.updateOne({ _id: buyerId }, { $inc: { walletBalance: amount } });
+  try {
+    await Transaction.create({
+      user: buyerId,
+      type: 'Hoàn tiền',
+      amount,
+      status: 'Thành công',
+      description: `Hoàn tiền đơn #${String(order._id).slice(-6).toUpperCase()} đã hủy trước khi thanh toán hoàn tất`
+    });
+  } catch (e) {
+    console.warn('Lỗi ghi Transaction hoàn tiền:', e.message);
+  }
+  return order;
+}
+
 /**
  * Helper to settle payment for a paymentSession (called by VNPAY verify/IPN or HaiPay)
  */
 async function settlePaymentSession(parentOrderId, { gatewayPayload = {}, paymentMethod } = {}) {
   // Atomic state transition: Only transition if status is not already paid
-  const session = await PaymentSession.findOneAndUpdate(
+  let session = await PaymentSession.findOneAndUpdate(
     { parentOrderId, status: { $ne: 'paid' } },
     {
       $set: {
@@ -104,22 +134,33 @@ async function settlePaymentSession(parentOrderId, { gatewayPayload = {}, paymen
     },
     { new: true }
   );
+  let alreadyPaid = false;
 
   if (!session) {
     const verifiedSession = await PaymentSession.findOne({ parentOrderId });
-    if (verifiedSession && verifiedSession.status === 'paid') {
-      return { session: verifiedSession, alreadyPaid: true };
+    if (!verifiedSession || verifiedSession.status !== 'paid') {
+      throw new Error(`Không tìm thấy phiên thanh toán với mã ${parentOrderId}`);
     }
-    throw new Error(`Không tìm thấy phiên thanh toán với mã ${parentOrderId}`);
+    // B1: phiên đã 'paid' (IPN lặp lại hoặc lần settle trước dừng giữa chừng): chạy lại các cổng
+    // theo từng đơn; đơn nào đã xử lý thì bị bỏ qua nên không cộng tiền 2 lần.
+    session = verifiedSession;
+    alreadyPaid = true;
   }
 
-  // Find all child orders
-  const orders = await Order.find({ _id: { $in: session.orderIds } });
-  for (const order of orders) {
-    order.paymentStatus = 'escrow'; // Platform holds funds
-    order.paidAt = new Date();
-    order.status = 'Pending'; // Ready for seller to prepare
-    await order.save();
+  // B1: từng đơn con đi qua cổng nguyên tử 'unpaid' (chưa hủy) -> 'escrow'.
+  // Đơn đã bị hủy trước khi tiền về thì hoàn tiền vào ví người mua (đúng 1 lần).
+  const orders = [];
+  for (const orderId of session.orderIds || []) {
+    const order = await Order.findOneAndUpdate(
+      { _id: orderId, paymentStatus: 'unpaid', status: { $nin: CANCELLED_ORDER_STATUSES } },
+      { $set: { paymentStatus: 'escrow', paidAt: new Date() } },
+      { new: true }
+    );
+    if (!order) {
+      await refundLatePayment(orderId, session);
+      continue;
+    }
+    orders.push(order);
 
     Promise.resolve(
       trackServerEvent('payment_success', {
@@ -164,6 +205,8 @@ async function settlePaymentSession(parentOrderId, { gatewayPayload = {}, paymen
     await deductStockForOrder(order);
   }
 
+  if (orders.length === 0) return { session, orders, alreadyPaid };
+
   // Clear purchased items from buyer's cart
   const buyer = await User.findById(session.buyer);
   if (buyer && Array.isArray(buyer.cart)) {
@@ -174,7 +217,7 @@ async function settlePaymentSession(parentOrderId, { gatewayPayload = {}, paymen
     await buyer.save();
   }
 
-  return { session, orders, alreadyPaid: false };
+  return { session, orders, alreadyPaid };
 }
 
 /**
@@ -444,7 +487,7 @@ async function processCheckout(req, res) {
         shippingAddress: targetAddress,
         shippingService: pkg.shippingService,
         paymentMethod,
-        paymentStatus: paymentMethod === 'HAIPAY' ? 'escrow' : 'unpaid',
+        paymentStatus: 'unpaid', // B1: chỉ settlePaymentSession mới chuyển sang 'escrow'
         status: 'Pending',
         stockDeducted: reservesNow
       });
@@ -472,8 +515,7 @@ async function processCheckout(req, res) {
       shippingTotal: totalShippingFee,
       amount: finalAmount,
       method: paymentMethod,
-      status: paymentMethod === 'HAIPAY' ? 'paid' : (paymentMethod === 'COD' ? 'pending' : 'pending'),
-      paidAt: paymentMethod === 'HAIPAY' ? new Date() : undefined
+      status: 'pending' // B1: kể cả HAIPAY, để settlePaymentSession chạy đúng 1 lần
     });
     await paymentSession.save();
 
@@ -518,10 +560,14 @@ async function processCheckout(req, res) {
         console.warn('Lỗi ghi Transaction ví:', txErr.message);
       }
 
-      // Settle session right away
-      await settlePaymentSession(parentOrderId, {
-        gatewayPayload: { type: 'HAIPAY_WALLET', buyerBalanceAfter: updatedBuyer.walletBalance }
-      });
+      // B1: ví đã trừ -> settle (escrow, cộng pendingBalance người bán, xóa giỏ). Settle idempotent nên thử lại 1 lần.
+      const payload = { type: 'HAIPAY_WALLET', buyerBalanceAfter: updatedBuyer.walletBalance };
+      try {
+        await settlePaymentSession(parentOrderId, { gatewayPayload: payload, paymentMethod: 'HAIPAY' });
+      } catch (settleErr) {
+        console.error(`[checkout] settle HAIPAY ${parentOrderId} lỗi, thử lại:`, settleErr.message);
+        await settlePaymentSession(parentOrderId, { gatewayPayload: payload, paymentMethod: 'HAIPAY' });
+      }
     } else if (paymentMethod === 'COD') {
       // Kho đã được giữ nguyên tử ở trên (B7); chỉ còn xóa khỏi giỏ hàng
       const purchasedIdsStr = normalizedItems.map((n) => n.productId);

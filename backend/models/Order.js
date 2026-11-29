@@ -34,6 +34,8 @@ const orderSchema = new mongoose.Schema({
   // B7: kho đã được trừ cho đơn này chưa (COD/HAIPAY lúc đặt, VNPAY lúc thanh toán)
   stockDeducted: { type: Boolean, default: false },
   stockShortage: { type: Boolean, default: false },
+  releasedAt: { type: Date },
+  refundedAt: { type: Date },
 
   phone: { type: String, required: true },
   address: { type: String, required: true }, // formatted snapshot (legacy readers)

@@ -57,6 +57,7 @@ const { refreshProductSearch } = require('./services/chatbotService');
 const shippingRouter = require('./routes/shipping');
 const addressRouter = require('./routes/address');
 const PaymentSession = require('./models/PaymentSession');
+const { feePercentFromSetting, orderSellerReceive, orderPlatformFee, orderCommissionRate, platformFeeExpr } = require('./utils/fees');
 const { processCheckout, settlePaymentSession } = require('./controllers/checkoutController');
 const { buildVnpayPaymentUrl: buildSignedVnpayPaymentUrl, formatVnpayDate, verifyVnpayChecksumStrict } = require('./utils/vnpay');
 const { isHash, verifyPassword, hashPassword } = require('./utils/password');
@@ -409,7 +410,7 @@ app.get('/api/admin/dashboard-stats', requireAdminJWT, async (req, res) => {
     const COMPLETED = ['Completed', 'Delivered', 'Hoàn thành', 'Đã giao thành công', 'Đã thanh toán (Admin giữ tiền)'];
 
     const setting = (await safe('settings', () => Settings.findOne().lean(), null)) || { platformFeePercentage: 5 };
-    const feePercent = Number(setting.platformFeePercentage ?? setting.commissionRate ?? 5);
+    const feePercent = feePercentFromSetting(setting);
 
     const [userCount, lockedUserCount, postCount, pendingCount, gmvAgg] = await Promise.all([
       safe('userCount', () => User.countDocuments(notDeleted), 0),
@@ -418,11 +419,12 @@ app.get('/api/admin/dashboard-stats', requireAdminJWT, async (req, res) => {
       safe('pendingCount', () => Product.countDocuments({ status: { $in: PENDING } }), 0),
       safe('gmv', () => Order.aggregate([
         { $match: { status: { $in: COMPLETED } } },
-        { $group: { _id: null, total: { $sum: '$totalPrice' } } }
+        { $group: { _id: null, total: { $sum: '$totalPrice' }, fee: { $sum: platformFeeExpr(feePercent) } } }
       ]), [])
     ]);
 
     const gmv = (gmvAgg[0] && gmvAgg[0].total) || 0;
+    const platformRevenue = (gmvAgg[0] && gmvAgg[0].fee) || 0;
     res.json({
       stats: {
         userCount,
@@ -431,7 +433,7 @@ app.get('/api/admin/dashboard-stats', requireAdminJWT, async (req, res) => {
         postCount,
         pendingCount,
         gmv,
-        revenue: Math.round(gmv * feePercent / 100),
+        revenue: Math.round(platformRevenue),
         platformFeePercentage: feePercent
       }
     });
@@ -527,8 +529,18 @@ app.get('/api/admin/settings', requireAdminJWT, async (req, res) => {
 app.put('/api/admin/settings', requireAdminJWT, async (req, res) => {
   try {
     const settings = await Settings.getGlobal();
+    // B9: phí sàn chỉ lưu ở platformFeePercentage (commissionRate giữ đồng bộ để client cũ đọc)
+    const rawFee = req.body.platformFeePercentage !== undefined ? req.body.platformFeePercentage : req.body.commissionRate;
+    if (rawFee !== undefined) {
+      const n = Number(rawFee);
+      if (!Number.isFinite(n) || n < 0 || n > 50) {
+        return res.status(400).json({ message: 'Phí sàn phải từ 0 đến 50%' });
+      }
+      settings.platformFeePercentage = n;
+      settings.commissionRate = n;
+    }
     const updatable = [
-      'commissionRate', 'maintenanceMode', 'bannerAnnouncement',
+      'maintenanceMode', 'bannerAnnouncement',
       'allowNewSellerRegistration', 'codEnabled', 'vnpayEnabled', 'haipayEnabled',
       'supportHotline', 'supportEmail'
     ];
@@ -547,7 +559,8 @@ app.get('/api/settings', async (req, res) => {
     res.json({
       bannerAnnouncement: settings.bannerAnnouncement,
       maintenanceMode: settings.maintenanceMode,
-      commissionRate: settings.commissionRate,
+      commissionRate: feePercentFromSetting(settings),
+      platformFeePercentage: feePercentFromSetting(settings),
       allowNewSellerRegistration: settings.allowNewSellerRegistration,
       codEnabled: settings.codEnabled,
       vnpayEnabled: settings.vnpayEnabled,
@@ -632,8 +645,9 @@ app.post('/api/admin/release-funds/:orderId', requireAdmin, async (req, res) => 
       return res.status(400).json({ message: "Chỉ giải ngân khi đơn hàng đã Delivered / Completed!" });
     }
 
-    const platformFee = order.totalPrice * 0.05;
-    const sellerReceive = order.totalPrice - platformFee;
+    const platformFee = orderPlatformFee(order);
+    const sellerReceive = orderSellerReceive(order);
+    const feeRate = orderCommissionRate(order);
     const sellerRef = orderSellerId(order);
 
     const seller = await User.findById(sellerRef);
@@ -645,7 +659,7 @@ app.post('/api/admin/release-funds/:orderId', requireAdmin, async (req, res) => 
     const newRevenue = new Revenue({
       orderId: order._id,
       commissionAmount: platformFee,
-      description: `Thu chiết khấu 5% từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()}`
+      description: `Thu chiết khấu ${feeRate}% từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()}`
     });
     await newRevenue.save();
 
@@ -657,7 +671,7 @@ app.post('/api/admin/release-funds/:orderId', requireAdmin, async (req, res) => 
     await UserNotification.create({
       user: sellerRef,
       title: '💰 Tiền đã về ví HaiPay!',
-      message: `Tuyệt vời! Bạn vừa được giải ngân ${sellerReceive.toLocaleString('vi-VN')}đ từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()} (Đã trừ 5% phí sàn).`,
+      message: `Tuyệt vời! Bạn vừa được giải ngân ${sellerReceive.toLocaleString('vi-VN')}đ từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()} (Đã trừ ${feeRate}% phí sàn).`,
       link: '/haipay'
     });
 
@@ -1833,7 +1847,7 @@ app.put('/api/orders/:orderId/cancel', protect, async (req, res) => {
       const sellerIdRef = orderSellerId(order);
       if (sellerIdRef) {
         await User.findByIdAndUpdate(sellerIdRef, {
-          $inc: { pendingBalance: -(order.totalPrice * 0.95) }
+          $inc: { pendingBalance: -orderSellerReceive(order) }
         });
       }
       order.paymentStatus = 'refunded';

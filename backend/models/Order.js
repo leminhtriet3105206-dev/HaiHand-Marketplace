@@ -27,6 +27,10 @@ const orderSchema = new mongoose.Schema({
   itemsSubtotal: { type: Number, default: 0 },
   shippingFee: { type: Number, default: 0 },
   totalPrice: { type: Number, required: true }, // itemsSubtotal + shippingFee
+  // B9: snapshot phí sàn lúc đặt hàng (phí chỉ tính trên tiền hàng, không tính phí ship)
+  commissionRate: { type: Number },
+  platformFee: { type: Number },
+  sellerReceive: { type: Number },
 
   phone: { type: String, required: true },
   address: { type: String, required: true }, // formatted snapshot (legacy readers)

@@ -4,6 +4,7 @@ const { createAnalyticsRouter } = require('./adminAnalytics');
 const walletService = require('../services/walletService');
 
 const { PENDING_PRODUCT_STATUSES, DELETED_PRODUCT_STATUSES } = require('../utils/b2c');
+const { feePercentFromSetting, platformFeeExpr } = require('../utils/fees');
 const COMPLETED_ORDER_STATUSES = ['Completed', 'Delivered', 'Hoàn thành', 'Đã giao thành công'];
 
 const DEFAULT_DASHBOARD = () => ({
@@ -237,7 +238,7 @@ function createAdminPortalRouter({
 
       const setting = (await safeQuery('settings', () => GlobalSetting.findOne().lean(), null))
         || { platformFeePercentage: 5 };
-      const feePercent = Number(setting.platformFeePercentage ?? setting.commissionRate ?? 5);
+      const feePercent = feePercentFromSetting(setting);
 
       const [
         postCount,
@@ -306,9 +307,9 @@ function createAdminPortalRouter({
       if (!revenue) {
         const gmvAgg = await safeQuery('orderGmv', () => Order.aggregate([
           { $match: { status: { $in: COMPLETED_ORDER_STATUSES } } },
-          { $group: { _id: null, total: { $sum: '$totalPrice' } } }
+          { $group: { _id: null, total: { $sum: platformFeeExpr(feePercent) } } }
         ]), []);
-        revenue = ((gmvAgg[0] && gmvAgg[0].total) || 0) * (feePercent / 100);
+        revenue = (gmvAgg[0] && gmvAgg[0].total) || 0;
       }
 
       const totalDailyRev = last7DaysData.reduce((acc, cur) => acc + cur.revenue, 0);

@@ -14,6 +14,7 @@ const {
 const shippingService = require('../services/shipping');
 const { pickAddressFields, formatAddress, isCompleteAddress } = require('../models/schemas/Address');
 const { trackServerEvent } = require('../analytics/track');
+const { feePercentFromSetting, orderSellerReceive } = require('../utils/fees');
 
 module.exports = function createSellerRouter({ upload, sendNotification, sendAdminNotification, io }) {
   const router = express.Router();
@@ -186,14 +187,13 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
         Message.distinct('receiver', { sellerId, sender: sellerId, receiver: { $ne: sellerId } }).catch(() => [])
       ]);
 
-      const rawRate = setting?.platformFeePercentage ?? setting?.commissionRate ?? 5;
-      const commissionRate = Number.isFinite(Number(rawRate)) ? Number(rawRate) : 5;
-      const sellerShare = Math.max(0, 1 - commissionRate / 100);
+      const commissionRate = feePercentFromSetting(setting);
 
       const pending = orders.filter((o) => canonicalStatus(o.status) === 'Pending').length;
       const processing = orders.filter((o) => ['Processing', 'Shipped', 'Delivered'].includes(canonicalStatus(o.status))).length;
       const completed = orders.filter((o) => canonicalStatus(o.status) === 'Completed');
-      const revenue = completed.reduce((sum, o) => sum + (o.totalPrice || 0) * sellerShare, 0);
+      // B9: doanh thu người bán = snapshot sellerReceive của từng đơn
+      const revenue = completed.reduce((sum, o) => sum + orderSellerReceive(o), 0);
       const totalSales = completed.reduce((sum, o) => sum + (o.totalPrice || 0), 0);
 
       const repliedSet = new Set(repliedBuyers.map((id) => String(id)));

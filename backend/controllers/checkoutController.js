@@ -13,6 +13,7 @@ const { productOwnerId, displayProductName, orderSellerId } = require('../utils/
 const { buildVnpayPaymentUrl, normalizeIp } = require('../utils/vnpay');
 const { recordServerEvent } = require('../services/behaviorAnalysisService');
 const { trackServerEvent } = require('../analytics/track');
+const { getPlatformFeePercent, computeOrderFees, orderSellerReceive } = require('../utils/fees');
 
 /**
  * Helper to settle payment for a paymentSession (called by VNPAY verify/IPN or HaiPay)
@@ -61,7 +62,7 @@ async function settlePaymentSession(parentOrderId, { gatewayPayload = {}, paymen
     const sId = orderSellerId(order);
     if (sId) {
       await User.findByIdAndUpdate(sId, {
-        $inc: { pendingBalance: order.totalPrice * 0.95 }
+        $inc: { pendingBalance: orderSellerReceive(order) }
       });
     }
 
@@ -322,6 +323,7 @@ async function processCheckout(req, res) {
     // 6. Create Order documents
     const savedOrders = [];
     const formattedAddressStr = formatAddress(targetAddress);
+    const feePercent = await getPlatformFeePercent();
 
     for (const pkg of sellerPackages) {
       const newOrder = new Order({
@@ -335,6 +337,7 @@ async function processCheckout(req, res) {
         itemsSubtotal: pkg.itemsSubtotal,
         shippingFee: pkg.shippingFee,
         totalPrice: pkg.totalPrice,
+        ...computeOrderFees(pkg.itemsSubtotal, feePercent),
         phone: targetAddress.phone,
         address: formattedAddressStr,
         shippingAddress: targetAddress,

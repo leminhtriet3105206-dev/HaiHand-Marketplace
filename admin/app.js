@@ -493,7 +493,9 @@ app.get("/", checkLogin, async (req, res) => {
 
     const setting = (await safeQuery('settings', () => GlobalSetting.findOne().lean(), null))
       || { platformFeePercentage: 5 };
-    const feePercent = Number(setting.platformFeePercentage ?? setting.commissionRate ?? 5);
+    // B9: một nguồn phí sàn duy nhất (platformFeePercentage), giống backend/utils/fees.js
+    const rawFee = Number(setting.platformFeePercentage);
+    const feePercent = Number.isFinite(rawFee) && rawFee >= 0 && rawFee <= 50 ? rawFee : 5;
 
     const [
       postCount,
@@ -565,9 +567,9 @@ app.get("/", checkLogin, async (req, res) => {
     if (!revenue) {
       const gmvAgg = await safeQuery('orderGmv', () => Order.aggregate([
         { $match: { status: { $in: COMPLETED_ORDER_STATUSES } } },
-        { $group: { _id: null, total: { $sum: '$totalPrice' } } }
+        { $group: { _id: null, total: { $sum: { $ifNull: ['$platformFee', { $multiply: [{ $ifNull: ['$totalPrice', 0] }, feePercent / 100] }] } } } }
       ]), []);
-      revenue = ((gmvAgg[0] && gmvAgg[0].total) || 0) * (feePercent / 100);
+      revenue = (gmvAgg[0] && gmvAgg[0].total) || 0;
     }
 
     // Scale 7-day distribution cleanly from revenue if historical daily rows are empty

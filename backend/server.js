@@ -18,7 +18,8 @@ const User = require('./models/User');
 const SupportConversation = require('./models/SupportConversation');
 const Order = require('./models/Order');
 const { Product, Post } = require('./models/Product');
-const { protect, protectStrict, isSeller } = require('./middleware/auth');
+const { protect, protectStrict, protectUserOrWallet, isSeller } = require('./middleware/auth');
+const walletService = require('./services/walletService');
 const { initSocket } = require('./socket');
 const Transaction = require('./models/Transaction');
 const Settings = require('./models/Settings');
@@ -789,14 +790,29 @@ app.get('/api/admin/test-notif', async (req, res) => {
 });
 
 
-app.put('/api/admin/withdraw/:id/approve', async (req, res) => {
+app.put('/api/admin/withdraw/:id/approve', requireAdminJWT, async (req, res) => {
   try {
-    const { id } = req.params;
-
-    await Transaction.findByIdAndUpdate(id, { status: 'success' });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Mã lệnh rút không hợp lệ' });
+    }
+    await walletService.approveWithdrawal(req.params.id);
     res.json({ message: 'Đã duyệt lệnh rút tiền thành công!' });
   } catch (err) {
+    if (err instanceof walletService.WalletError) return res.status(err.status).json({ message: err.message, code: err.code });
     res.status(500).json({ message: 'Lỗi khi duyệt lệnh' });
+  }
+});
+
+app.put('/api/admin/withdraw/:id/reject', requireAdminJWT, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Mã lệnh rút không hợp lệ' });
+    }
+    const { amount } = await walletService.rejectWithdrawal(req.params.id, { reason: req.body?.reason });
+    res.json({ message: `Đã từ chối lệnh rút và hoàn ${amount.toLocaleString('vi-VN')}đ vào ví khách hàng.` });
+  } catch (err) {
+    if (err instanceof walletService.WalletError) return res.status(err.status).json({ message: err.message, code: err.code });
+    res.status(500).json({ message: 'Lỗi khi từ chối lệnh rút' });
   }
 });
 
@@ -1526,41 +1542,53 @@ app.get('/api/users/:userId/transactions', async (req, res) => {
   } catch (error) { res.status(500).json({ message: 'Lỗi lấy lịch sử' }); }
 });
 
-app.post('/api/users/:userId/withdraw', async (req, res) => {
+app.post('/api/users/:userId/withdraw', protectUserOrWallet, async (req, res) => {
   try {
-    const { amount, bankName, bankAccount } = req.body;
-    const user = await User.findById(req.params.userId);
-
-    if (!user) return res.status(404).json({ message: 'Không tìm thấy user' });
-    if (amount < 50000) return res.status(400).json({ message: 'Số tiền rút tối thiểu là 50.000đ!' });
-    if (user.walletBalance < amount) return res.status(400).json({ message: 'Số dư ví không đủ để rút!' });
-
-    user.walletBalance -= amount;
-    await user.save();
-
-    await Transaction.create({
-      user: user._id, type: 'Rút tiền', amount: amount, status: 'Đang xử lý',
-      description: `Rút tiền về NH: ${bankName} - STK: ${bankAccount}`
+    if (String(req.user._id) !== String(req.params.userId)) {
+      return res.status(403).json({ message: 'Bạn không thể rút tiền từ ví của người khác' });
+    }
+    const { amount, pin, bankName, bankAccount } = req.body || {};
+    const result = await walletService.requestWithdrawal({
+      userId: req.user._id, amount, pin, bankName, bankAccount
     });
 
+    try {
+      await UserNotification.create({
+        user: req.user._id, title: '🏦 Đã tạo lệnh rút tiền!',
+        message: `Lệnh rút ${result.amount.toLocaleString('vi-VN')}đ về tài khoản ${result.bankName} đang được xử lý. Tiền sẽ về trong 2-4 tiếng nữa nhé.`,
+        link: '/haipay'
+      });
+      await sendAdminNotification(
+        '💸 Yêu cầu rút tiền mới!',
+        `Khách hàng ${req.user.name} vừa yêu cầu rút ${result.amount.toLocaleString('vi-VN')}đ. Bác mau vào kiểm tra và chuyển khoản nhé!`,
+        '/admin/withdrawals',
+        'WITHDRAWAL'
+      );
+    } catch (notifyErr) {
+      console.warn('Withdraw notification warning:', notifyErr.message);
+    }
 
-    await UserNotification.create({
-      user: user._id, title: '🏦 Đã tạo lệnh rút tiền!',
-      message: `Lệnh rút ${amount.toLocaleString('vi-VN')}đ về tài khoản ${bankName} đang được xử lý. Tiền sẽ về trong 2-4 tiếng nữa nhé.`,
-      link: '/haipay'
-    });
-
-
-    await sendAdminNotification(
-      '💸 Yêu cầu rút tiền mới!',
-      `Khách hàng ${user.name} vừa yêu cầu rút ${amount.toLocaleString('vi-VN')}đ. Bác mau vào kiểm tra và chuyển khoản nhé!`,
-      '/admin/withdrawals',
-      'WITHDRAWAL'
-    );
-
-    res.status(200).json({ message: 'Tạo lệnh rút tiền thành công!', user });
+    res.status(200).json({ message: 'Tạo lệnh rút tiền thành công!', user: sanitizeUser(result.user) });
   } catch (error) {
+    if (error instanceof walletService.WalletError) {
+      return res.status(error.status).json({ message: error.message, code: error.code });
+    }
     res.status(500).json({ message: 'Lỗi hệ thống khi rút tiền' });
+  }
+});
+
+app.put('/api/users/:userId/wallet-pin', protectUserOrWallet, async (req, res) => {
+  try {
+    if (String(req.user._id) !== String(req.params.userId)) {
+      return res.status(403).json({ message: 'Không thể đổi mã PIN của người khác' });
+    }
+    await walletService.setWalletPin(req.user._id, { pin: req.body?.pin, currentPin: req.body?.currentPin });
+    res.json({ message: 'Đã lưu mã PIN ví' });
+  } catch (error) {
+    if (error instanceof walletService.WalletError) {
+      return res.status(error.status).json({ message: error.message, code: error.code });
+    }
+    res.status(500).json({ message: 'Lỗi hệ thống khi lưu mã PIN' });
   }
 });
 

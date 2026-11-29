@@ -31,6 +31,8 @@ const userSchema = new mongoose.Schema({
     phone: { type: String, default: '' },
     taxCode: { type: String, default: '' }
   },
+  // A2: cần khai báo để $inc hoàn tiền khi từ chối rút không bị Mongoose (strict) bỏ qua
+  walletBalance: { type: Number, default: 0 },
   date: { type: Date, default: Date.now },
 }, { timestamps: true });
 

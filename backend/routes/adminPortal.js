@@ -1,6 +1,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const { createAnalyticsRouter } = require('./adminAnalytics');
+const walletService = require('../services/walletService');
 
 const PENDING_PRODUCT_STATUSES = ['PENDING', 'Pending', 'Chờ duyệt'];
 const COMPLETED_ORDER_STATUSES = ['Completed', 'Delivered', 'Hoàn thành', 'Đã giao thành công'];
@@ -378,19 +379,25 @@ function createAdminPortalRouter({
     }
   });
 
-  router.post('/admin/withdrawals/approve/:id', checkLogin, async (req, res) => {
+  // A2: duyệt / từ chối lệnh rút qua cổng nguyên tử; từ chối luôn hoàn tiền đúng 1 lần
+  const handleWithdrawalAction = (action) => async (req, res) => {
     try {
-      await Transaction.findByIdAndUpdate(req.params.id, { status: 'Thành công' });
-    } catch (e) { }
-    res.redirect('/admin/withdrawals');
-  });
+      if (!/^[a-f\d]{24}$/i.test(String(req.params.id))) {
+        return res.status(400).json({ message: 'Mã lệnh rút không hợp lệ' });
+      }
+      if (action === 'approve') await walletService.approveWithdrawal(req.params.id);
+      else await walletService.rejectWithdrawal(req.params.id, { reason: req.body?.reason });
+      return res.redirect('/admin/withdrawals');
+    } catch (err) {
+      if (err instanceof walletService.WalletError) {
+        return res.status(err.status).json({ message: err.message, code: err.code });
+      }
+      return res.status(500).json({ message: 'Lỗi xử lý lệnh rút' });
+    }
+  };
 
-  router.post('/admin/withdrawals/reject/:id', checkLogin, async (req, res) => {
-    try {
-      await Transaction.findByIdAndUpdate(req.params.id, { status: 'Thất bại' });
-    } catch (e) { }
-    res.redirect('/admin/withdrawals');
-  });
+  router.post('/admin/withdrawals/approve/:id', checkLogin, handleWithdrawalAction('approve'));
+  router.post('/admin/withdrawals/reject/:id', checkLogin, handleWithdrawalAction('reject'));
 
   // --- COMMERCE ---
   router.get('/orders', checkLogin, async (req, res) => {

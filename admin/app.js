@@ -634,18 +634,44 @@ app.get("/admin/withdrawals", checkLogin, async (req, res) => {
   }
 });
 
+// A2: duyệt / từ chối lệnh rút qua cổng nguyên tử 'Đang xử lý' -> ...; từ chối luôn hoàn tiền đúng 1 lần.
+// (App admin chạy riêng, không import được backend/services/walletService nên giữ bản tương đương ở đây.)
+async function gateWithdrawal(id, nextStatus) {
+  if (!mongoose.Types.ObjectId.isValid(String(id))) return null;
+  return Transaction.findOneAndUpdate(
+    { _id: id, type: 'Rút tiền', status: 'Đang xử lý' },
+    { $set: { status: nextStatus } },
+    { new: true }
+  );
+}
+
 app.post("/admin/withdrawals/approve/:id", checkLogin, async (req, res) => {
   try {
-    await Transaction.findByIdAndUpdate(req.params.id, { status: 'Thành công' });
-  } catch (e) { }
-  res.redirect("/admin/withdrawals");
+    const tx = await gateWithdrawal(req.params.id, 'Thành công');
+    if (!tx) return res.status(409).json({ message: "Lệnh rút không tồn tại hoặc đã được xử lý" });
+    return res.redirect("/admin/withdrawals");
+  } catch (e) {
+    return res.status(500).json({ message: "Lỗi xử lý lệnh rút" });
+  }
 });
 
 app.post("/admin/withdrawals/reject/:id", checkLogin, async (req, res) => {
   try {
-    await Transaction.findByIdAndUpdate(req.params.id, { status: 'Thất bại' });
-  } catch (e) { }
-  res.redirect("/admin/withdrawals");
+    const tx = await gateWithdrawal(req.params.id, 'Thất bại');
+    if (!tx) return res.status(409).json({ message: "Lệnh rút không tồn tại hoặc đã được xử lý" });
+    const amount = Math.round(Number(tx.amount) || 0);
+    await User.updateOne({ _id: tx.user }, { $inc: { walletBalance: amount } });
+    await Transaction.create({
+      user: tx.user,
+      type: 'Hoàn tiền',
+      amount,
+      status: 'Thành công',
+      description: `Hoàn tiền lệnh rút #${String(tx._id).slice(-6).toUpperCase()} bị từ chối`
+    });
+    return res.redirect("/admin/withdrawals");
+  } catch (e) {
+    return res.status(500).json({ message: "Lỗi xử lý lệnh rút" });
+  }
 });
 
 // 3. Commerce - Quản lý đơn hàng

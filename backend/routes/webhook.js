@@ -4,8 +4,8 @@ const { handleGHNWebhook } = require('../controllers/webhookController');
 
 /**
  * Route: POST /api/webhook/ghn
- * Mô tả: Endpoint công khai (Public) nhận dữ liệu trạng thái đơn hàng thời gian thực từ GHN.
- * Lưu ý: KHÔNG gắn middleware xác thực (protect / requireAdmin) để máy chủ GHN có thể gọi trực tiếp.
+ * Mô tả: Endpoint nhận dữ liệu trạng thái đơn hàng thời gian thực từ GHN.
+ * B6: không dùng JWT người dùng; controller bắt buộc header x-ghn-token khớp GHN_WEBHOOK_TOKEN.
  */
 router.post('/ghn', handleGHNWebhook);
 

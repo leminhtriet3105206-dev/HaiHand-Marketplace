@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const { createAnalyticsRouter } = require('./adminAnalytics');
 const walletService = require('../services/walletService');
 
-const PENDING_PRODUCT_STATUSES = ['PENDING', 'Pending', 'Chờ duyệt'];
+const { PENDING_PRODUCT_STATUSES, DELETED_PRODUCT_STATUSES } = require('../utils/b2c');
 const COMPLETED_ORDER_STATUSES = ['Completed', 'Delivered', 'Hoàn thành', 'Đã giao thành công'];
 
 const DEFAULT_DASHBOARD = () => ({
@@ -249,7 +249,7 @@ function createAdminPortalRouter({
         recentRevenues,
         revenueAgg
       ] = await Promise.all([
-        safeQuery('productCount', () => Product.countDocuments({ status: { $nin: ['DELETED', ...PENDING_PRODUCT_STATUSES] } }), 0),
+        safeQuery('productCount', () => Product.countDocuments({ status: { $nin: [...DELETED_PRODUCT_STATUSES, ...PENDING_PRODUCT_STATUSES] } }), 0),
         safeQuery('userCount', () => User.countDocuments(notDeleted), 0),
         safeQuery('lockedUserCount', () => User.countDocuments(lockedFilter), 0),
         safeQuery('pendingCount', () => Product.countDocuments({ status: { $in: PENDING_PRODUCT_STATUSES } }), 0),

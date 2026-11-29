@@ -5,6 +5,8 @@ import { useToast } from '../../components/Toast';
 import { useConfirm } from '../../components/ConfirmModal';
 import { getImageUrl } from '../../utils/imageUrl';
 
+const PENDING_STATUSES = ['pending', 'PENDING', 'Pending', 'Chờ duyệt'];
+
 const SellerProducts = () => {
     const toast = useToast();
     const confirm = useConfirm();
@@ -61,6 +63,7 @@ const SellerProducts = () => {
         if (filterStatus === 'all') return matchesSearch;
         if (filterStatus === 'active') return matchesSearch && (p.status === 'active' || p.status === 'APPROVED');
         if (filterStatus === 'inactive') return matchesSearch && p.status === 'inactive';
+        if (filterStatus === 'pending') return matchesSearch && PENDING_STATUSES.includes(p.status);
         if (filterStatus === 'out_of_stock') return matchesSearch && (p.status === 'out_of_stock' || (p.stockQuantity || p.quantity || 0) <= 0);
         return matchesSearch;
     });
@@ -101,6 +104,7 @@ const SellerProducts = () => {
                     {[
                         { id: 'all', label: 'Tất cả' },
                         { id: 'active', label: 'Đang bán' },
+                        { id: 'pending', label: 'Chờ duyệt' },
                         { id: 'out_of_stock', label: 'Hết hàng' },
                         { id: 'inactive', label: 'Đã ẩn' }
                     ].map((tab) => (
@@ -154,6 +158,7 @@ const SellerProducts = () => {
                                     const stock = Number(p.stockQuantity != null ? p.stockQuantity : p.quantity) || 0;
                                     const isOut = stock <= 0 || p.status === 'out_of_stock';
                                     const isInactive = p.status === 'inactive';
+                                    const isPending = PENDING_STATUSES.includes(p.status);
                                     const firstImg = (p.images && p.images[0]) || p.image;
 
                                     return (
@@ -220,7 +225,11 @@ const SellerProducts = () => {
 
                                             {/* Status Badge */}
                                             <td className="py-4 px-6">
-                                                {isInactive ? (
+                                                {isPending ? (
+                                                    <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full">
+                                                        Chờ duyệt
+                                                    </span>
+                                                ) : isInactive ? (
                                                     <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
                                                         Đã ẩn
                                                     </span>

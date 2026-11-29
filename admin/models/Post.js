@@ -18,7 +18,7 @@ const postSchema = new mongoose.Schema({
   variants: [{ name: String, options: [String] }],
   status: {
     type: String,
-    enum: ['active', 'inactive', 'out_of_stock', 'PENDING', 'APPROVED', 'SOLD', 'DELETED', 'Pending'],
+    enum: ['active', 'inactive', 'pending', 'out_of_stock', 'sold', 'deleted', 'PENDING', 'APPROVED', 'SOLD', 'DELETED', 'Pending'],
     default: 'active'
   },
   author: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

@@ -64,7 +64,7 @@ describe('A5 – PUT/DELETE /api/posts/:id', () => {
     const res = await request(app).delete(`/api/posts/${post._id}`).set('Authorization', `Bearer ${tokenFor(seller)}`);
     expect(res.status).toBe(200);
     expect(fakes.Post.raw(post._id)).toBeTruthy();
-    expect(fakes.Post.raw(post._id).status).toBe('DELETED');
+    expect(fakes.Post.raw(post._id).status).toBe('deleted'); // B2: chuẩn hóa chữ thường
     const buyer = fakes.User.all().find((u) => u.name === 'Buyer');
     expect(buyer.cart).toHaveLength(0);
     expect(buyer.favorites).toHaveLength(0);

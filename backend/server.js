@@ -36,6 +36,9 @@ const {
 } = require('./middleware/security');
 const {
   CATALOG_VISIBLE,
+  PENDING_PRODUCT_STATUSES,
+  DELETED_PRODUCT_STATUSES,
+  isDeletedProductStatus,
   canonicalStatus,
   productOwnerId,
   orderBuyerId,
@@ -402,7 +405,7 @@ app.get('/api/admin/dashboard-stats', requireAdminJWT, async (req, res) => {
         { status: 'locked', $or: [{ lockedUntil: null }, { lockedUntil: { $gt: now } }] }
       ]
     };
-    const PENDING = ['PENDING', 'Pending', 'Chờ duyệt'];
+    const PENDING = PENDING_PRODUCT_STATUSES;
     const COMPLETED = ['Completed', 'Delivered', 'Hoàn thành', 'Đã giao thành công', 'Đã thanh toán (Admin giữ tiền)'];
 
     const setting = (await safe('settings', () => Settings.findOne().lean(), null)) || { platformFeePercentage: 5 };
@@ -411,7 +414,7 @@ app.get('/api/admin/dashboard-stats', requireAdminJWT, async (req, res) => {
     const [userCount, lockedUserCount, postCount, pendingCount, gmvAgg] = await Promise.all([
       safe('userCount', () => User.countDocuments(notDeleted), 0),
       safe('lockedUserCount', () => User.countDocuments(lockedFilter), 0),
-      safe('productCount', () => Product.countDocuments({ status: { $nin: ['DELETED', ...PENDING] } }), 0),
+      safe('productCount', () => Product.countDocuments({ status: { $nin: [...DELETED_PRODUCT_STATUSES, ...PENDING] } }), 0),
       safe('pendingCount', () => Product.countDocuments({ status: { $in: PENDING } }), 0),
       safe('gmv', () => Order.aggregate([
         { $match: { status: { $in: COMPLETED } } },
@@ -734,7 +737,7 @@ async function loadManageableProduct(req, res, next) {
       return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
     }
     const product = await Post.findById(req.params.id).select('sellerId author status');
-    if (!product || product.status === 'DELETED') return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
+    if (!product || isDeletedProductStatus(product.status)) return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
     if (!canManageProduct(req.user, product)) {
       return res.status(403).json({ message: 'Bạn không có quyền sửa sản phẩm này' });
     }
@@ -752,12 +755,12 @@ app.delete('/api/posts/:id', protectStrict, async (req, res) => {
       return res.status(404).json({ message: "Không tìm thấy bài đăng để xóa" });
     }
     const post = await Post.findById(req.params.id).select('sellerId author status');
-    if (!post || post.status === 'DELETED') return res.status(404).json({ message: "Không tìm thấy bài đăng để xóa" });
+    if (!post || isDeletedProductStatus(post.status)) return res.status(404).json({ message: "Không tìm thấy bài đăng để xóa" });
     if (!canManageProduct(req.user, post)) {
       return res.status(403).json({ message: 'Bạn không có quyền xóa sản phẩm này' });
     }
 
-    await Post.updateOne({ _id: post._id }, { $set: { status: 'DELETED', deletedAt: new Date(), deletedBy: req.user._id } });
+    await Post.updateOne({ _id: post._id }, { $set: { status: 'deleted', deletedAt: new Date(), deletedBy: req.user._id } });
 
     // Gỡ sản phẩm khỏi giỏ hàng / yêu thích của những người đang có nó
     await User.updateMany(
@@ -1193,7 +1196,7 @@ app.get('/api/posts/:id', async (req, res, next) => {
     }
     const post = await Post.findById(req.params.id)
       .populate('author sellerId', 'name avatar phone email createdAt shopInfo isSeller sellerStatus');
-    if (!post || post.status === 'DELETED') return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
+    if (!post || isDeletedProductStatus(post.status)) return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
     res.status(200).json(post);
   } catch (error) { res.status(500).json({ message: 'Lỗi' }); }
 });
@@ -1312,7 +1315,7 @@ app.get('/api/users/public-profile/:userId', async (req, res) => {
       followingCount = await Follow.countDocuments({ follower: userId });
     } catch (err) { console.log("Lỗi đếm follow:", err.message); }
 
-    const posts = await Post.find({ author: userId, status: { $ne: 'DELETED' } }).sort({ createdAt: -1 });
+    const posts = await Post.find({ author: userId, status: { $nin: DELETED_PRODUCT_STATUSES } }).sort({ createdAt: -1 });
     const reviews = await Review.find({ seller: userId }).populate('buyer', 'name avatar');
     let avgRating = reviews.length > 0 ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1) : 5.0;
 
@@ -1984,7 +1987,8 @@ app.post('/api/posts', protect, isSeller, upload.array('images', 5), async (req,
       isAutoApprove = setting && setting.autoApprovePosts === true;
     } catch(e) {}
 
-    const initialStatus = stock <= 0 ? 'out_of_stock' : (isAutoApprove ? 'active' : 'pending');
+    // B2: chưa bật tự duyệt -> luôn 'pending'
+    const initialStatus = !isAutoApprove ? 'pending' : (stock <= 0 ? 'out_of_stock' : 'active');
 
     const newPost = new Post({
       name: displayName,

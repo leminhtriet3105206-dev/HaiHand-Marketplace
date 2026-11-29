@@ -306,7 +306,9 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
         isAutoApprove = setting && setting.autoApprovePosts === true;
       } catch (e) {}
 
-      const postStatus = stock <= 0 ? 'out_of_stock' : (status === 'inactive' ? 'inactive' : (isAutoApprove ? 'active' : 'pending'));
+      // B2: chưa bật tự duyệt -> luôn 'pending' (kể cả tồn kho 0) để không lách kiểm duyệt
+      let postStatus = 'pending';
+      if (isAutoApprove) postStatus = status === 'inactive' ? 'inactive' : (stock <= 0 ? 'out_of_stock' : 'active');
 
       const product = new Post({
         name: displayName,

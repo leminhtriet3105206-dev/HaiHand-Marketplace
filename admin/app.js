@@ -252,7 +252,7 @@ const checkLogin = (req, res, next) => {
 
 app.get("/api/posts", async (req, res) => {
   try {
-    const posts = await Post.find({ status: "APPROVED" })
+    const posts = await Post.find({ status: { $in: ["active", "APPROVED"] } })
       .populate("author", "name phone")
       .sort({ date: -1 });
     res.json(posts);
@@ -283,7 +283,7 @@ app.post("/api/posts", upload.single("image"), async (req, res) => {
       description,
       image: req.file ? req.file.filename : "",
       author: userId,
-      status: "Chờ duyệt",
+      status: "pending",
     });
     await newPost.save();
     res.status(201).json(newPost);
@@ -448,7 +448,9 @@ app.get("/dashboard", checkLogin, (req, res) => {
 
 
 // Status sets spanning legacy C2C values and the new B2C lifecycle
-const PENDING_PRODUCT_STATUSES = ['PENDING', 'Pending', 'Chờ duyệt'];
+// B2: trạng thái sản phẩm chuẩn chữ thường, vẫn chấp nhận giá trị cũ
+const PENDING_PRODUCT_STATUSES = ['pending', 'PENDING', 'Pending', 'Chờ duyệt'];
+const DELETED_PRODUCT_STATUSES = ['deleted', 'DELETED'];
 const COMPLETED_ORDER_STATUSES = ['Completed', 'Delivered', 'Hoàn thành', 'Đã giao thành công'];
 
 const DEFAULT_DASHBOARD = () => ({
@@ -503,7 +505,7 @@ app.get("/", checkLogin, async (req, res) => {
       recentRevenues,
       revenueAgg
     ] = await Promise.all([
-      safeQuery('productCount', () => Product.countDocuments({ status: { $nin: ['DELETED', ...PENDING_PRODUCT_STATUSES] } }), 0),
+      safeQuery('productCount', () => Product.countDocuments({ status: { $nin: [...DELETED_PRODUCT_STATUSES, ...PENDING_PRODUCT_STATUSES] } }), 0),
       safeQuery('userCount', () => User.countDocuments(notDeleted), 0),
       safeQuery('lockedUserCount', () => User.countDocuments(lockedFilter), 0),
       safeQuery('pendingCount', () => Product.countDocuments({ status: { $in: PENDING_PRODUCT_STATUSES } }), 0),

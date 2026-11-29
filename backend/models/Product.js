@@ -38,17 +38,19 @@ const productSchema = new mongoose.Schema({
   deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   status: {
     type: String,
-    enum: ['active', 'inactive', 'out_of_stock', 'PENDING', 'APPROVED', 'SOLD', 'DELETED', 'Pending'],
+    // B2: giá trị chuẩn (chữ thường) + giá trị cũ còn trong DB (được chuẩn hóa ở pre-validate)
+    enum: ['active', 'inactive', 'pending', 'out_of_stock', 'sold', 'deleted', 'PENDING', 'APPROVED', 'SOLD', 'DELETED', 'Pending', 'Chờ duyệt'],
     default: 'active'
   }
 }, { timestamps: true });
 
 const LEGACY_STATUS = {
-  PENDING: 'inactive',
-  Pending: 'inactive',
+  PENDING: 'pending',
+  Pending: 'pending',
+  'Chờ duyệt': 'pending',
   APPROVED: 'active',
-  SOLD: 'out_of_stock',
-  DELETED: 'inactive'
+  SOLD: 'sold',
+  DELETED: 'deleted'
 };
 
 productSchema.pre('validate', function (next) {

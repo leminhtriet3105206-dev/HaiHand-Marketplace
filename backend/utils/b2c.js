@@ -6,6 +6,25 @@ const JWT_SECRET = getJwtSecret();
 
 const CATALOG_VISIBLE = ['active', 'APPROVED'];
 
+// B2: trạng thái sản phẩm chuẩn (chữ thường); giá trị cũ vẫn được chấp nhận khi đọc
+const PRODUCT_STATUSES = ['active', 'inactive', 'pending', 'out_of_stock', 'sold', 'deleted'];
+const PENDING_PRODUCT_STATUSES = ['pending', 'PENDING', 'Pending', 'Chờ duyệt'];
+const DELETED_PRODUCT_STATUSES = ['deleted', 'DELETED'];
+const LEGACY_PRODUCT_STATUS = { PENDING: 'pending', Pending: 'pending', 'Chờ duyệt': 'pending', APPROVED: 'active', SOLD: 'sold', DELETED: 'deleted' };
+
+function productStatusOf(product) {
+  const s = product && product.status;
+  return LEGACY_PRODUCT_STATUS[s] || s || 'active';
+}
+
+function isDeletedProductStatus(status) {
+  return DELETED_PRODUCT_STATUSES.includes(status);
+}
+
+function isPendingProductStatus(status) {
+  return PENDING_PRODUCT_STATUSES.includes(status);
+}
+
 const STATUS_TO_CANONICAL = {
   'Chờ xác nhận': 'Pending',
   'Chờ thanh toán VNPay': 'Pending',
@@ -128,6 +147,12 @@ function displayProductName(product) {
 module.exports = {
   JWT_SECRET,
   CATALOG_VISIBLE,
+  PRODUCT_STATUSES,
+  PENDING_PRODUCT_STATUSES,
+  DELETED_PRODUCT_STATUSES,
+  productStatusOf,
+  isDeletedProductStatus,
+  isPendingProductStatus,
   canonicalStatus,
   productOwnerId,
   orderBuyerId,

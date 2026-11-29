@@ -76,7 +76,8 @@ function buildVnpayPaymentUrl({ orderId, amount, ipAddr = '127.0.0.1', orderInfo
 }
 
 function normalizeIp(req) {
-  let ip = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1';
+  // A7: req.ip đã tính theo `trust proxy`; không tin header x-forwarded-for thô
+  let ip = req.ip || req.socket?.remoteAddress || '127.0.0.1';
   ip = ip.toString().split(',')[0].trim();
   if (ip.startsWith('::ffff:')) ip = ip.slice(7);
   if (ip === '::1') ip = '127.0.0.1';

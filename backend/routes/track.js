@@ -79,9 +79,8 @@ setInterval(() => {
 }, 5 * 60 * 1000).unref();
 
 function analyticsRateLimiter(req, res, next) {
-  const ip = String(req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress || 'unknown')
-    .split(',')[0]
-    .trim();
+  // A7: dùng req.ip (Express đã trust proxy), không đọc thô x-forwarded-for
+  const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
   const now = Date.now();
   let rec = analyticsIpRateMap.get(ip);
   if (!rec || now - rec.resetTime > 60 * 1000) {
@@ -227,7 +226,7 @@ router.post(
     }
 
     // 2. Rate limit by verified userId, anonymousId or client IP
-    const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown';
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     const rateKey = req.userId || req.anonymousId || clientIp;
     if (isRateLimited(rateKey)) {
       return res.status(429).json({ message: 'Quá nhiều yêu cầu tracking, vui lòng thử lại sau.' });

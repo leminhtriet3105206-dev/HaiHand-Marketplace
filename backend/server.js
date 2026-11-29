@@ -26,7 +26,13 @@ const Settings = require('./models/Settings');
 const {
   createHelmetMiddleware,
   isOriginAllowed,
-  createCorsMiddleware
+  createCorsMiddleware,
+  globalLimiter,
+  loginLimiter,
+  otpLimiter,
+  chatbotLimiter,
+  imageSearchLimiter,
+  withdrawLimiter
 } = require('./middleware/security');
 const {
   CATALOG_VISIBLE,
@@ -104,6 +110,18 @@ app.use(express.json({ limit: '7mb' }));
 app.use(express.urlencoded({ extended: true }));
 // A3: loại bỏ toán tử Mongo ($ne, $gt, ...) khỏi body/params/query trên toàn bộ API
 app.use(mongoSanitizeMiddleware);
+
+// A7: bật các giới hạn tần suất đã viết sẵn trong middleware/security.js
+app.use('/api', globalLimiter);
+app.use(['/api/users/login', '/api/admin/login', '/api/haipay/login', '/login', '/admin/login'], (req, res, next) => (
+  req.method === 'POST' ? loginLimiter(req, res, next) : next()
+));
+app.use(['/api/users/send-otp', '/api/users/reset-password-otp', '/api/haipay/send-otp', '/api/haipay/register', '/api/haipay/verify-firebase'], (req, res, next) => (
+  req.method === 'POST' ? otpLimiter(req, res, next) : next()
+));
+app.use('/api/chatbot/ask', chatbotLimiter);
+app.use('/api/image-search', imageSearchLimiter);
+app.use(/^\/api\/users\/[^/]+\/withdraw$/, withdrawLimiter);
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use('/uploads', express.static(path.join(__dirname, 'public', 'uploads')));
@@ -2208,7 +2226,7 @@ app.post('/api/haipay/deposit', async (req, res) => {
       'vnp_OrderInfo': 'Nap tien vao vi HaiPay cho User ' + userId,
       'vnp_OrderType': 'topup', 'vnp_Amount': amount * 100,
       'vnp_ReturnUrl': vnp_ReturnUrl,
-      'vnp_IpAddr': req.headers['x-forwarded-for'] || req.connection?.remoteAddress || '127.0.0.1',
+      'vnp_IpAddr': req.ip || req.socket?.remoteAddress || '127.0.0.1',
       'vnp_CreateDate': createDate,
       'vnp_ExpireDate': formatVnpayDate(new Date(date.getTime() + 15 * 60 * 1000))
     };
@@ -2277,7 +2295,7 @@ app.post('/api/vnpay/create_payment_url', async (req, res) => {
     if (!orderId) {
       return res.status(400).json({ error: 'Thiếu mã đơn hàng (orderId)' });
     }
-    const ipAddr = req.headers['x-forwarded-for'] || req.connection?.remoteAddress || req.socket?.remoteAddress || '127.0.0.1';
+    const ipAddr = req.ip || req.socket?.remoteAddress || '127.0.0.1';
     const paymentUrl = buildVnpayPaymentUrl({
       orderId,
       amount: Number(amount) || 0,

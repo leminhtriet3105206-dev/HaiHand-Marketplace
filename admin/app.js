@@ -128,6 +128,25 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 // A3: chặn toán tử Mongo ($ne, $gt...) trong dữ liệu người dùng gửi lên
 app.use(require("./middleware/sanitize").mongoSanitizeMiddleware);
+// A7: giới hạn số lần đăng nhập (theo IP + tên đăng nhập), dùng req.ip thay vì đọc thô x-forwarded-for
+const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
+const adminLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === "test" ? 50 : 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const id = typeof req.body?.username === "string" ? req.body.username.trim().toLowerCase() : "anon";
+    return `${ipKeyGenerator(req.ip || "127.0.0.1")}:${id}`;
+  },
+  handler: (req, res) => {
+    if (req.path === "/login") {
+      return res.status(429).render("login", { error: "Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút." });
+    }
+    return res.status(429).json({ message: "Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút." });
+  },
+});
+app.post(["/login", "/api/users/login"], adminLoginLimiter);
 app.use(express.static(path.join(__dirname, "public")));
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));

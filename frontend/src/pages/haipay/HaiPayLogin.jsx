@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
+import { persistWalletUser } from '../../api/axiosClient';
 import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
 import { auth, isFirebaseConfigured } from '../../config/firebase';
 import { useToast } from '../../components/Toast';
@@ -176,16 +177,14 @@ const HaiPayLogin = () => {
 
       // 2. Synchronize with Node.js backend
       const { data } = await axios.post(`${API_URL}/api/haipay/verify-firebase`, {
-        phoneNumber: firebaseUser.phoneNumber || formattedPhone,
-        firebaseUid: firebaseUser.uid
+        idToken: await firebaseUser.getIdToken()
       });
 
       if (data.token) {
         localStorage.setItem('haipay_token', data.token);
       }
       if (data.user) {
-        localStorage.setItem('user', JSON.stringify(data.user));
-        window.dispatchEvent(new Event('userUpdated'));
+        persistWalletUser(data.user);
       }
 
       toast.success('Thành công', '🎉 Đăng nhập Ví HaiPay thành công!');
@@ -227,8 +226,7 @@ const HaiPayLogin = () => {
       } else if (data.token) {
         localStorage.setItem('haipay_token', data.token);
         if (data.user) {
-          localStorage.setItem('user', JSON.stringify(data.user));
-          window.dispatchEvent(new Event('userUpdated'));
+          persistWalletUser(data.user);
         }
         toast.success('Thành công', 'Đăng nhập thành công!');
         const fromPath = location.state?.from?.pathname || '/haipay/dashboard';
@@ -260,8 +258,7 @@ const HaiPayLogin = () => {
         localStorage.setItem('haipay_token', data.token);
       }
       if (data.user) {
-        localStorage.setItem('user', JSON.stringify(data.user));
-        window.dispatchEvent(new Event('userUpdated'));
+        persistWalletUser(data.user);
       }
 
       toast.success('Thành công', '🎉 Đăng nhập Ví HaiPay thành công!');

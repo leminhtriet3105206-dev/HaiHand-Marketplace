@@ -51,6 +51,11 @@ function initSocket(io) {
         return next(new Error('UNAUTHORIZED: Không thể dùng refresh token'));
       }
 
+      // A4: token Ví HaiPay không dùng được cho kết nối realtime của marketplace
+      if (decoded.sessionType === 'HAIPAY_WALLET' || decoded.aud === 'haipay') {
+        return next(new Error('UNAUTHORIZED: Phiên Ví HaiPay không dùng được cho kết nối này'));
+      }
+
       const userId = decoded.id || decoded._id;
       if (!userId || !mongoose.Types.ObjectId.isValid(String(userId))) {
         return next(new Error('UNAUTHORIZED: Token không hợp lệ'));

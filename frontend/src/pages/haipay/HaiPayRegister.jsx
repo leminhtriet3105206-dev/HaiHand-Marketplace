@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { persistWalletUser } from '../../api/axiosClient';
 import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
 import { auth, isFirebaseConfigured } from '../../config/firebase';
 import { useToast } from '../../components/Toast';
@@ -215,8 +216,7 @@ const HaiPayRegister = () => {
 
         // 2. Synchronize with Node.js backend
         const { data } = await axios.post(`${API_URL}/api/haipay/verify-firebase`, {
-          phoneNumber: firebaseUser.phoneNumber || formattedPhone,
-          firebaseUid: firebaseUser.uid,
+          idToken: await firebaseUser.getIdToken(),
           fullName: formData.fullName,
           email: formData.email
         });
@@ -225,8 +225,7 @@ const HaiPayRegister = () => {
           localStorage.setItem('haipay_token', data.token);
         }
         if (data.user) {
-          localStorage.setItem('user', JSON.stringify(data.user));
-          window.dispatchEvent(new Event('userUpdated'));
+          persistWalletUser(data.user);
         }
 
         toast.success('Thành công', '🎉 Xác thực SMS OTP thành công! Ví đã được kích hoạt.');
@@ -242,8 +241,7 @@ const HaiPayRegister = () => {
           localStorage.setItem('haipay_token', data.token);
         }
         if (data.user) {
-          localStorage.setItem('user', JSON.stringify(data.user));
-          window.dispatchEvent(new Event('userUpdated'));
+          persistWalletUser(data.user);
         }
 
         toast.success('Thành công', '🎉 ' + (data.message || 'Kích hoạt Ví HaiPay thành công!'));

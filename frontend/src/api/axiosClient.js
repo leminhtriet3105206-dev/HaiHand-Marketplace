@@ -80,6 +80,25 @@ export const persistUser = (user) => {
   return next;
 };
 
+/**
+ * Lưu hồ sơ trả về từ đăng nhập Ví HaiPay mà không làm mất phiên HaiHand:
+ * chỉ giữ token marketplace cũ nếu đó là cùng một tài khoản.
+ */
+export const persistWalletUser = (walletUser) => {
+  if (!walletUser) return;
+  let prev = {};
+  try {
+    const s = localStorage.getItem('user');
+    prev = s && s !== 'undefined' ? JSON.parse(s) : {};
+  } catch {
+    prev = {};
+  }
+  const sameAccount = prev && prev._id && String(prev._id) === String(walletUser._id);
+  const next = sameAccount ? { ...prev, ...walletUser, token: prev.token } : { ...walletUser };
+  localStorage.setItem('user', JSON.stringify(next));
+  window.dispatchEvent(new Event('userUpdated'));
+};
+
 export const getSellerEntryPath = (user) => {
   if (!user) return '/login';
   if (user.isSeller === true && user.sellerStatus === 'approved') return '/seller-channel';

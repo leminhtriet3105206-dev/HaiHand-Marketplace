@@ -15,6 +15,7 @@ const shippingService = require('../services/shipping');
 const { pickAddressFields, formatAddress, isCompleteAddress } = require('../models/schemas/Address');
 const { trackServerEvent } = require('../analytics/track');
 const { feePercentFromSetting, orderSellerReceive } = require('../utils/fees');
+const { checkPrice, checkStock } = require('../utils/productInput');
 
 module.exports = function createSellerRouter({ upload, sendNotification, sendAdminNotification, io }) {
   const router = express.Router();
@@ -296,7 +297,12 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
         try { parsedDetails = typeof details === 'string' ? JSON.parse(details) : details; } catch (e) { parsedDetails = {}; }
       }
 
-      const stock = Number(stockQuantity != null ? stockQuantity : quantity) || 0;
+      // B7: giá nguyên >= 1.000đ, tồn kho nguyên >= 0
+      const priceCheck = checkPrice(price, { required: true });
+      if (priceCheck.error) return res.status(400).json({ message: priceCheck.error });
+      const stockCheck = checkStock(stockQuantity != null ? stockQuantity : quantity);
+      if (stockCheck.error) return res.status(400).json({ message: stockCheck.error });
+      const stock = stockCheck.value ?? 0;
 
       // Check Auto-Approve setting from GlobalSetting
       let isAutoApprove = false;
@@ -314,7 +320,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
         name: displayName,
         title: displayName,
         sku: sku || '',
-        price: Number(price),
+        price: priceCheck.value,
         originalPrice: Number(originalPrice) || 0,
         stockQuantity: stock,
         quantity: stock,
@@ -384,6 +390,17 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       if (!product) return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
       if (productOwnerId(product) !== req.user._id.toString()) {
         return res.status(403).json({ message: 'Không phải sản phẩm của Shop bạn' });
+      }
+
+      // B7: kiểm giá / tồn kho trước khi ghi
+      const priceCheck = checkPrice(req.body.price);
+      if (priceCheck.error) return res.status(400).json({ message: priceCheck.error });
+      const stockCheck = checkStock(req.body.stockQuantity != null ? req.body.stockQuantity : req.body.quantity);
+      if (stockCheck.error) return res.status(400).json({ message: stockCheck.error });
+      if (priceCheck.value !== undefined) req.body.price = priceCheck.value;
+      if (stockCheck.value !== undefined) {
+        req.body.stockQuantity = stockCheck.value;
+        req.body.quantity = stockCheck.value;
       }
 
       const fields = ['name', 'title', 'sku', 'price', 'originalPrice', 'stockQuantity', 'quantity', 'category', 'location', 'description', 'condition', 'status'];

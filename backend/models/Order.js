@@ -31,6 +31,9 @@ const orderSchema = new mongoose.Schema({
   commissionRate: { type: Number },
   platformFee: { type: Number },
   sellerReceive: { type: Number },
+  // B7: kho đã được trừ cho đơn này chưa (COD/HAIPAY lúc đặt, VNPAY lúc thanh toán)
+  stockDeducted: { type: Boolean, default: false },
+  stockShortage: { type: Boolean, default: false },
 
   phone: { type: String, required: true },
   address: { type: String, required: true }, // formatted snapshot (legacy readers)

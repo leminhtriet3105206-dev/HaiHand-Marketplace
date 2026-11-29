@@ -57,6 +57,7 @@ const { refreshProductSearch } = require('./services/chatbotService');
 const shippingRouter = require('./routes/shipping');
 const addressRouter = require('./routes/address');
 const PaymentSession = require('./models/PaymentSession');
+const { checkPrice, checkStock } = require('./utils/productInput');
 const { feePercentFromSetting, orderSellerReceive, orderPlatformFee, orderCommissionRate, platformFeeExpr } = require('./utils/fees');
 const { processCheckout, settlePaymentSession } = require('./controllers/checkoutController');
 const { buildVnpayPaymentUrl: buildSignedVnpayPaymentUrl, formatVnpayDate, verifyVnpayChecksumStrict } = require('./utils/vnpay');
@@ -1991,7 +1992,12 @@ app.post('/api/posts', protect, isSeller, upload.array('images', 5), async (req,
       } catch (e) { }
     }
 
-    const stock = Number(stockQuantity != null ? stockQuantity : quantity) || 1;
+    // B7: giá nguyên >= 1.000đ, tồn kho nguyên >= 0 (mặc định 1 nếu không gửi)
+    const priceCheck = checkPrice(price, { required: true });
+    if (priceCheck.error) return res.status(400).json({ message: priceCheck.error });
+    const stockCheck = checkStock(stockQuantity != null ? stockQuantity : quantity);
+    if (stockCheck.error) return res.status(400).json({ message: stockCheck.error });
+    const stock = stockCheck.value ?? 1;
 
     // Check Auto-Approve setting from GlobalSetting
     let isAutoApprove = false;
@@ -2008,7 +2014,7 @@ app.post('/api/posts', protect, isSeller, upload.array('images', 5), async (req,
       name: displayName,
       title: displayName,
       sku: sku || '',
-      price: Number(price),
+      price: priceCheck.value,
       category,
       location: location || '',
       description: description || '',

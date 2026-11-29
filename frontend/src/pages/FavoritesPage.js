@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { AppHeader } from '../components/AppHeader';
 import { AppFooter } from '../components/AppFooter';
 import { RecommendationSection } from '../components/RecommendationSection';
+import axiosClient from '../api/axiosClient';
 
 const FavoritesPage = () => {
   const [favorites, setFavorites] = useState([]);
@@ -15,7 +15,7 @@ const FavoritesPage = () => {
     const fetchFavorites = async () => {
       if (!user) return;
       try {
-        const { data } = await axios.get(`${API_URL}/api/users/favorites/${user._id}`);
+        const { data } = await axiosClient.get(`/api/users/favorites/${user._id}`);
         setFavorites(data);
       } catch (error) { console.error(error); }
     };
@@ -25,7 +25,7 @@ const FavoritesPage = () => {
   const handleRemoveFavorite = async (e, postId) => {
     e.stopPropagation(); 
     try {
-      await axios.post(`${API_URL}/api/users/favorites`, { userId: user._id, postId: postId });
+      await axiosClient.post(`/api/users/favorites`, { userId: user._id, postId: postId });
       setFavorites(favorites.filter(item => item._id !== postId));
     } catch (error) { console.error(error); }
   };

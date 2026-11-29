@@ -12,7 +12,7 @@
     "image:verify-enn": "node scripts/setup-image-enn.js",
     "test:image": "node --test test/imageEnn.test.js test/chatbotRelevance.test.js",
     "image:train-reranker": "node scripts/train-image-reranker.js",
-    "test": "jest --runInBand shippingController.test.js webhook.test.js test/behaviorAndRecommendation.test.js test/trackApi.test.js test/ghnLocations.test.js test/shippingQuoteFallback.test.js test/vnpayPaymentUrl.test.js test/phase1 test/phase2 && node --test test/chatbotRelevance.test.js test/password.test.js"
+    "test": "jest --runInBand shippingController.test.js webhook.test.js test/behaviorAndRecommendation.test.js test/trackApi.test.js test/ghnLocations.test.js test/shippingQuoteFallback.test.js test/vnpayPaymentUrl.test.js test/phase1 test/phase2 test/phase3 && node --test test/chatbotRelevance.test.js test/password.test.js"
   },
   "keywords": [],
   "author": "",

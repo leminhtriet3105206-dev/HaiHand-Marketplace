@@ -75,7 +75,7 @@ const Header = ({ keyword: propKeyword, setKeyword: propSetKeyword, onSearch, lo
             localStorage.setItem('user', JSON.stringify(updated));
           }
 
-          axios.get(`${API_URL}/api/users/cart/${user._id}`).then(({ data }) => setCartCount(data.length));
+          axiosClient.get(`/api/users/cart/${user._id}`).then(({ data }) => setCartCount(data.length));
           if (user.token) {
             axiosClient.get('/api/messages/unread-count').then(({ data }) => setUnreadCount(data.count || 0)).catch(() => {});
           }

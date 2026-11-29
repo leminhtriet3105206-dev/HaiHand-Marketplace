@@ -227,12 +227,15 @@ const UserNotification = mongoose.models.UserNotification || mongoose.model('Use
   isRead: { type: Boolean, default: false }
 }, { timestamps: true }));
 
-const Report = mongoose.models.Report || mongoose.model('Report', new mongoose.Schema({
+const reportSchema = new mongoose.Schema({
   reporter: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   post: { type: mongoose.Schema.Types.ObjectId, ref: 'Post' },
   reason: String,
   status: { type: String, enum: ['Chờ xử lý', 'Đã xử lý'], default: 'Chờ xử lý' }
-}, { timestamps: true }));
+}, { timestamps: true });
+// C1: mỗi người chỉ báo cáo một bài một lần
+reportSchema.index({ reporter: 1, post: 1 }, { unique: true });
+const Report = mongoose.models.Report || mongoose.model('Report', reportSchema);
 
 const Follow = mongoose.models.Follow || mongoose.model('Follow', new mongoose.Schema({
   follower: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -1343,29 +1346,50 @@ app.get('/api/users/public-profile/:userId', async (req, res) => {
   }
 });
 
-app.post('/api/reviews', async (req, res) => {
+// C1: chỉ người mua của đơn đã Completed; cổng nguyên tử isReviewed false -> true
+app.post('/api/reviews', protectStrict, async (req, res) => {
   try {
-    const { seller, buyer, rating, comment, orderId } = req.body;
+    const { orderId } = req.body || {};
+    const rating = Number(req.body && req.body.rating);
+    const comment = String((req.body && req.body.comment) || '').trim().slice(0, 1000);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ message: 'Số sao phải là số nguyên từ 1 đến 5' });
+    }
+    if (!comment) return res.status(400).json({ message: 'Vui lòng nhập nhận xét' });
+    if (!orderId || !mongoose.Types.ObjectId.isValid(String(orderId))) {
+      return res.status(404).json({ message: 'Không tìm thấy đơn hàng' });
+    }
+    const order = await Order.findById(String(orderId));
+    if (!order) return res.status(404).json({ message: 'Không tìm thấy đơn hàng' });
+    if (String(orderBuyerId(order)) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'Bạn không phải người mua của đơn hàng này' });
+    }
+    if (canonicalStatus(order.status) !== 'Completed') {
+      return res.status(400).json({ message: 'Chỉ đánh giá được đơn hàng đã hoàn thành' });
+    }
 
+    const gated = await Order.findOneAndUpdate(
+      { _id: order._id, isReviewed: { $ne: true } },
+      { $set: { isReviewed: true } },
+      { new: true }
+    );
+    if (!gated) return res.status(409).json({ message: 'Đơn hàng này đã được đánh giá rồi!' });
 
-    const order = await Order.findById(orderId);
-    if (order.isReviewed) return res.status(400).json({ message: "Đơn hàng này đã được đánh giá rồi!" });
-
-
-    const newReview = new Review({ seller, buyer, rating, comment, orderId });
-    await newReview.save();
-
-
-    order.isReviewed = true;
-    await order.save();
-
+    try {
+      await Review.create({ seller: orderSellerId(order), buyer: req.user._id, rating, comment, orderId: order._id });
+    } catch (createErr) {
+      await Order.updateOne({ _id: order._id }, { $set: { isReviewed: false } });
+      throw createErr;
+    }
     res.status(200).json({ message: "Đánh giá thành công!" });
   } catch (error) { res.status(500).json({ error: "Lỗi gửi đánh giá" }); }
 });
 
-app.get('/api/users/follow-status', async (req, res) => {
+app.get('/api/users/follow-status', optionalJwtAuth, async (req, res) => {
   try {
-    const { followerId, followingId } = req.query;
+    // C1: người theo dõi lấy từ token (không tin followerId trên URL)
+    const followerId = req.user ? String(req.user._id) : null;
+    const { followingId } = req.query;
 
 
     if (!followerId || followerId === 'undefined' || !mongoose.Types.ObjectId.isValid(followerId)) {
@@ -1383,6 +1407,14 @@ app.get('/api/users/follow-status', async (req, res) => {
     return res.status(200).json({ isFollowing: false });
   }
 });
+
+// C1: route có :userId trên URL chỉ cho chính chủ hoặc Admin (dùng sau protectStrict)
+function requireSelfParam(param) {
+  return (req, res, next) => {
+    if (req.user && (String(req.user._id) === String(req.params[param]) || req.user.role === 'Admin')) return next();
+    return res.status(403).json({ message: 'Bạn không có quyền truy cập dữ liệu của người khác' });
+  };
+}
 
 // A6: thông báo admin chỉ cho admin (session portal hoặc JWT admin); thông báo cá nhân lấy user từ JWT
 const requireAdminForAdminScope = (req, res, next) => {
@@ -1668,10 +1700,23 @@ app.put('/api/users/:userId/wallet-pin', protectUserOrWallet, async (req, res) =
 });
 
 
-app.post('/api/reports', async (req, res) => {
+app.post('/api/reports', protectStrict, async (req, res) => {
   try {
-    const { reporterId, postId, reason } = req.body;
-    await Report.create({ reporter: reporterId, post: postId, reason });
+    // C1: người báo cáo lấy từ token; mỗi người 1 báo cáo / bài
+    const postId = req.body && req.body.postId;
+    const reason = String((req.body && req.body.reason) || '').trim().slice(0, 500);
+    if (!postId || !mongoose.Types.ObjectId.isValid(String(postId))) return res.status(400).json({ message: 'Bài đăng không hợp lệ' });
+    if (!reason) return res.status(400).json({ message: 'Vui lòng nhập lý do báo cáo' });
+    if (!(await Post.exists({ _id: String(postId) }))) return res.status(404).json({ message: 'Không tìm thấy bài đăng' });
+    if (await Report.exists({ reporter: req.user._id, post: String(postId) })) {
+      return res.status(409).json({ message: 'Bạn đã báo cáo bài đăng này rồi' });
+    }
+    try {
+      await Report.create({ reporter: req.user._id, post: String(postId), reason });
+    } catch (dupErr) {
+      if (dupErr && dupErr.code === 11000) return res.status(409).json({ message: 'Bạn đã báo cáo bài đăng này rồi' });
+      throw dupErr;
+    }
 
 
     await sendAdminNotification(
@@ -1685,9 +1730,12 @@ app.post('/api/reports', async (req, res) => {
   } catch (e) { res.status(500).json({ error: "Lỗi" }); }
 });
 
-app.post('/api/users/follow', async (req, res) => {
+app.post('/api/users/follow', protectStrict, async (req, res) => {
   try {
-    const { followerId, followingId } = req.body;
+    // C1: người theo dõi lấy từ token
+    const followerId = String(req.user._id);
+    const followingId = String((req.body && req.body.followingId) || '');
+    if (!mongoose.Types.ObjectId.isValid(followingId)) return res.status(400).json({ message: 'Người dùng không hợp lệ' });
     if (followerId === followingId) return res.status(400).json({ message: "Không thể tự theo dõi chính mình!" });
 
     const existingFollow = await Follow.findOne({ follower: followerId, following: followingId });
@@ -1709,7 +1757,7 @@ app.post('/api/users/follow', async (req, res) => {
   } catch (e) { res.status(500).json({ error: "Lỗi hệ thống" }); }
 });
 
-app.get('/api/users/:userId/follow-list', async (req, res) => {
+app.get('/api/users/:userId/follow-list', protectStrict, requireSelfParam('userId'), async (req, res) => {
   try {
     const { type } = req.query;
     const { userId } = req.params;
@@ -1720,9 +1768,9 @@ app.get('/api/users/:userId/follow-list', async (req, res) => {
 
     let list = [];
     if (type === 'followers') {
-      list = await mongoose.models.Follow.find({ following: userId }).populate('follower', 'name avatar email');
+      list = await mongoose.models.Follow.find({ following: userId }).populate('follower', 'name avatar');
     } else {
-      list = await mongoose.models.Follow.find({ follower: userId }).populate('following', 'name avatar email');
+      list = await mongoose.models.Follow.find({ follower: userId }).populate('following', 'name avatar');
     }
 
 
@@ -1873,11 +1921,15 @@ app.get('/api/users/:userId/orders', protect, async (req, res) => {
   } catch (error) { res.status(500).json({ error: 'Lỗi lấy đơn hàng' }); }
 });
 
-app.post('/api/users/favorites', async (req, res) => {
+app.post('/api/users/favorites', protectStrict, async (req, res) => {
   try {
-    const user = await User.findById(req.body.userId);
+    // C1: user lấy từ token, bỏ userId trong body
+    const user = await User.findById(req.user._id);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
+    if (!req.body || !mongoose.Types.ObjectId.isValid(String(req.body.postId || ''))) {
+      return res.status(400).json({ error: 'Sản phẩm không hợp lệ' });
+    }
     if (!user.favorites) user.favorites = [];
     const postIdStr = req.body.postId.toString();
     const index = user.favorites.findIndex(id => id.toString() === postIdStr);
@@ -1906,7 +1958,7 @@ app.post('/api/users/favorites', async (req, res) => {
   } catch (error) { res.status(500).json({ error: 'Lỗi' }); }
 });
 
-app.get('/api/users/favorites/:userId', async (req, res) => {
+app.get('/api/users/favorites/:userId', protectStrict, requireSelfParam('userId'), async (req, res) => {
   try {
     const user = await User.findById(req.params.userId).populate('favorites');
     res.status(200).json(user ? user.favorites : []);
@@ -2006,7 +2058,7 @@ app.get('/api/posts/user/:userId', async (req, res) => {
   } catch (error) { res.status(500).json({ message: 'Lỗi server khi lấy tin cá nhân' }); }
 });
 
-app.get('/api/users/cart/:userId', async (req, res) => {
+app.get('/api/users/cart/:userId', protectStrict, requireSelfParam('userId'), async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.userId)) {
       return res.status(200).json([]);
@@ -2023,7 +2075,7 @@ app.get('/api/users/cart/:userId', async (req, res) => {
   } catch (error) { res.status(200).json([]); }
 });
 
-app.delete('/api/users/cart/clear/:userId', async (req, res) => {
+app.delete('/api/users/cart/clear/:userId', protectStrict, requireSelfParam('userId'), async (req, res) => {
   try {
     const user = await User.findById(req.params.userId);
     if (user) { user.cart = []; await user.save(); }
@@ -2031,39 +2083,37 @@ app.delete('/api/users/cart/clear/:userId', async (req, res) => {
   } catch (error) { res.status(500).json({ message: "Lỗi Server" }); }
 });
 
-app.delete('/api/users/cart/:userId/:postId', async (req, res) => {
+app.delete('/api/users/cart/:userId/:postId', protectStrict, requireSelfParam('userId'), async (req, res) => {
   try {
     const user = await User.findById(req.params.userId);
     if (!user) return res.status(404).json({ message: "Không tìm thấy user" });
     user.cart = user.cart.filter(item => item.product && item.product.toString() !== req.params.postId);
     await user.save();
 
-    // Server-side cart event tracking
-    try {
-      recordServerEvent({
-        userId: user._id,
-        type: 'cart_add',
-        productId: postId,
-        source: 'cart',
-        meta: { quantity }
-      });
-    } catch (e) {}
-
     res.status(200).json(user.cart);
   } catch (error) { res.status(500).json({ message: "Lỗi Server" }); }
 });
 
-app.post('/api/users/cart', async (req, res) => {
+app.post('/api/users/cart', protectStrict, async (req, res) => {
   try {
-    const { userId, postId, quantity } = req.body;
-    const user = await User.findById(userId);
+    // C1: user lấy từ token; quantity là số nguyên (dương khi thêm mới, có thể âm để giảm)
+    const postId = String((req.body && req.body.postId) || '');
+    const quantity = Number(req.body && req.body.quantity);
+    if (!mongoose.Types.ObjectId.isValid(postId)) return res.status(400).json({ message: 'Sản phẩm không hợp lệ' });
+    if (!Number.isInteger(quantity) || quantity === 0 || Math.abs(quantity) > 1000) {
+      return res.status(400).json({ message: 'Số lượng phải là số nguyên khác 0' });
+    }
+    const user = await User.findById(req.user._id);
     if (!user) return res.status(404).json({ message: "Không tìm thấy người dùng" });
     if (!user.cart) user.cart = [];
 
     const itemIndex = user.cart.findIndex(item => item.product && item.product.toString() === postId);
     if (itemIndex > -1) {
-      user.cart[itemIndex].quantity += quantity;
+      const next = (Number(user.cart[itemIndex].quantity) || 0) + quantity;
+      if (next <= 0) user.cart.splice(itemIndex, 1);
+      else user.cart[itemIndex].quantity = next;
     } else {
+      if (quantity < 0) return res.status(400).json({ message: 'Số lượng phải là số nguyên dương' });
       user.cart.push({ product: postId, quantity });
     }
     await user.save();

@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
-import axios from 'axios';
 import axiosClient from '../api/axiosClient';
 
 // Helper to format relative time in Vietnamese
@@ -57,7 +56,7 @@ export const AppHeader = ({ onSearch, onHome }) => {
   const fetchCartCount = useCallback(async () => {
     if (user?._id) {
       try {
-        const { data } = await axios.get(`${API_URL}/api/users/cart/${user._id}`);
+        const { data } = await axiosClient.get(`/api/users/cart/${user._id}`);
         setCartCount(data.length);
       } catch (err) {
         console.error("Lỗi lấy số lượng giỏ hàng:", err);

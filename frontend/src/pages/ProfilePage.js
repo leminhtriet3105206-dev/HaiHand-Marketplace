@@ -23,6 +23,8 @@ export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [loading, setLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [reviewOrder, setReviewOrder] = useState(null); // C1: đơn đang đánh giá
+  const [reviewForm, setReviewForm] = useState({ rating: 5, comment: '' });
 
   // Edit profile form
   const [isEditing, setIsEditing] = useState(false);
@@ -150,6 +152,50 @@ export default function ProfilePage() {
           toast.success('Thành công', 'Đã đổi ảnh đại diện!');
       } catch (err) {
           toast.error('Lỗi', 'Có lỗi xảy ra khi tải ảnh lên');
+      }
+  };
+
+  // C1: người mua hủy đơn (Pending, hoặc Processing chưa có vận đơn)
+  const handleCancelOrder = async (order) => {
+      const reason = window.prompt('Lý do hủy đơn (không bắt buộc):', '');
+      if (reason === null) return;
+      try {
+          const res = await axiosClient.put(`/api/orders/${order._id}/cancel`, { reason });
+          const updated = res.data && res.data.order;
+          setMyOrders((prev) => prev.map((o) => (o._id === order._id ? { ...o, ...(updated || {}), status: 'Cancelled', canonicalStatus: undefined } : o)));
+          toast.success('Đã hủy đơn', res.data?.refunded ? `Đã hoàn ${Number(res.data.refunded).toLocaleString('vi-VN')}đ vào ví HaiPay` : 'Đơn hàng đã được hủy');
+      } catch (err) {
+          toast.error('Lỗi', err.response?.data?.message || 'Không hủy được đơn hàng');
+      }
+  };
+
+  // C1: báo cáo sản phẩm trong đơn
+  const handleReportOrder = async (order) => {
+      const item = (order.orderItems && order.orderItems[0]) || null;
+      const postId = item ? (item.productId?._id || item.productId) : (order.items && order.items[0] && (order.items[0]._id || order.items[0]));
+      if (!postId) return toast.error('Lỗi', 'Không tìm thấy sản phẩm để báo cáo');
+      const reason = window.prompt('Lý do báo cáo sản phẩm này:', '');
+      if (!reason || !reason.trim()) return;
+      try {
+          await axiosClient.post('/api/reports', { postId, reason: reason.trim() });
+          toast.success('Đã gửi báo cáo', 'Cảm ơn bạn, HaiHand sẽ kiểm tra sớm.');
+      } catch (err) {
+          toast.error('Lỗi', err.response?.data?.message || 'Không gửi được báo cáo');
+      }
+  };
+
+  // C1: đánh giá đơn đã hoàn thành
+  const handleSubmitReview = async () => {
+      if (!reviewOrder) return;
+      if (!reviewForm.comment.trim()) return toast.error('Lỗi', 'Vui lòng nhập nhận xét');
+      try {
+          await axiosClient.post('/api/reviews', { orderId: reviewOrder._id, rating: Number(reviewForm.rating), comment: reviewForm.comment.trim() });
+          setMyOrders((prev) => prev.map((o) => (o._id === reviewOrder._id ? { ...o, isReviewed: true } : o)));
+          setReviewOrder(null);
+          setReviewForm({ rating: 5, comment: '' });
+          toast.success('Cảm ơn bạn', 'Đã gửi đánh giá!');
+      } catch (err) {
+          toast.error('Lỗi', err.response?.data?.message || err.response?.data?.error || 'Không gửi được đánh giá');
       }
   };
 
@@ -516,6 +562,35 @@ export default function ProfilePage() {
                                                 <i className="fas fa-route mr-1.5"></i>
                                                 Theo dõi vận đơn & Chi tiết
                                             </button>
+                                            {/* C1: hủy đơn khi chưa có vận đơn */}
+                                            {(st === 'Pending' || (st === 'Processing' && !order.shippingCode)) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleCancelOrder(order)}
+                                                    className="px-3.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-xl text-xs font-bold transition-colors"
+                                                >
+                                                    <i className="fas fa-times mr-1.5"></i>
+                                                    Hủy đơn
+                                                </button>
+                                            )}
+                                            {st === 'Completed' && !order.isReviewed && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setReviewOrder(order); setReviewForm({ rating: 5, comment: '' }); }}
+                                                    className="px-3.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-xl text-xs font-bold transition-colors"
+                                                >
+                                                    <i className="fas fa-star mr-1.5"></i>
+                                                    Đánh giá
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => handleReportOrder(order)}
+                                                className="px-3.5 py-1.5 bg-stone-50 hover:bg-stone-100 text-stone-500 border border-stone-200 rounded-xl text-xs font-bold transition-colors"
+                                            >
+                                                <i className="fas fa-flag mr-1.5"></i>
+                                                Báo cáo
+                                            </button>
                                             {/* B4: người mua xác nhận đã nhận hàng -> đơn Hoàn thành */}
                                             {['Shipped', 'Delivered'].includes(st) && (
                                                 <button
@@ -657,6 +732,32 @@ export default function ProfilePage() {
           order={selectedOrder}
           onClose={() => setSelectedOrder(null)}
         />
+      )}
+
+      {reviewOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setReviewOrder(null)}>
+          <div className="w-full max-w-md bg-white rounded-2xl p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-bold text-base text-[#1C1917] mb-3">Đánh giá đơn #{reviewOrder._id.substring(0, 8).toUpperCase()}</h3>
+            <div className="flex gap-1 mb-3">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button key={n} type="button" onClick={() => setReviewForm((f) => ({ ...f, rating: n }))} className={`text-2xl ${n <= reviewForm.rating ? 'text-amber-400' : 'text-stone-300'}`} aria-label={`${n} sao`}>
+                  <i className="fas fa-star"></i>
+                </button>
+              ))}
+            </div>
+            <textarea
+              rows="4"
+              value={reviewForm.comment}
+              onChange={(e) => setReviewForm((f) => ({ ...f, comment: e.target.value }))}
+              placeholder="Chia sẻ cảm nhận của bạn về sản phẩm và người bán..."
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl text-sm outline-none focus:border-orange-500"
+            ></textarea>
+            <div className="flex justify-end gap-2 mt-3">
+              <button type="button" onClick={() => setReviewOrder(null)} className="px-4 py-2 text-xs font-bold text-stone-600 bg-stone-100 rounded-xl">Hủy</button>
+              <button type="button" onClick={handleSubmitReview} className="px-4 py-2 text-xs font-bold text-white bg-orange-500 hover:bg-orange-600 rounded-xl">Gửi đánh giá</button>
+            </div>
+          </div>
+        </div>
       )}
 
       <AppFooter />

@@ -11,6 +11,7 @@ import { track as trackAnalytics } from '../analytics/tracker';
 import { Button } from '../components/Button';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
+import axiosClient from '../api/axiosClient';
 
 // --- Skeleton Component ---
 const ProductSkeleton = () => (
@@ -103,7 +104,7 @@ export default function HomePage() {
 
   useEffect(() => {
     if (user?._id) {
-        axios.get(`${API_URL}/api/users/favorites/${user._id}`)
+        axiosClient.get(`/api/users/favorites/${user._id}`)
              .then(res => setFavoriteIds(res.data.map(post => post._id)))
              .catch(err => console.log(err));
     } else {
@@ -225,7 +226,7 @@ export default function HomePage() {
       setFavoriteIds(prev => isFav ? prev.filter(id => id !== postId) : [...prev, postId]);
       
       try {
-          await axios.post(`${API_URL}/api/users/favorites`, { userId: user._id, postId: postId });
+          await axiosClient.post(`/api/users/favorites`, { userId: user._id, postId: postId });
           trackAnalytics(isFav ? 'favorite_remove' : 'favorite_add', { productId: postId });
           toast.success(isFav ? 'Đã bỏ lưu tin' : 'Đã lưu tin thành công!');
       } catch (error) { 

@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
 import { AppHeader } from '../components/AppHeader';
 import { AppFooter } from '../components/AppFooter';
@@ -7,6 +6,7 @@ import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmModal';
 import { track as trackAnalytics } from '../analytics/tracker';
 import { RecommendationSection } from '../components/RecommendationSection';
+import axiosClient from '../api/axiosClient';
 
 export default function CartPage() {
   const toast = useToast();
@@ -28,7 +28,7 @@ export default function CartPage() {
     }
     setLoading(true);
     try {
-      const { data } = await axios.get(`${API_URL}/api/users/cart/${currentUser._id}`);
+      const { data } = await axiosClient.get(`/api/users/cart/${currentUser._id}`);
       setCartItems(data || []);
       // Auto select all by default
       const allIds = (data || []).map(item => item.product?._id).filter(Boolean);
@@ -53,7 +53,7 @@ export default function CartPage() {
     if (!isConfirmed) return;
     try {
       if (currentUser) {
-        await axios.delete(`${API_URL}/api/users/cart/${currentUser._id}/${postId}`);
+        await axiosClient.delete(`/api/users/cart/${currentUser._id}/${postId}`);
       }
       setCartItems(prev => prev.filter(i => i.product._id !== postId));
       setSelectedItems(prev => {
@@ -80,7 +80,7 @@ export default function CartPage() {
     }
     try {
         if (currentUser) {
-          await axios.post(`${API_URL}/api/users/cart`, {
+          await axiosClient.post(`/api/users/cart`, {
               userId: currentUser._id,
               postId: postId,
               quantity: change 

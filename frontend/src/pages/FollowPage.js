@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { AppHeader } from '../components/AppHeader';
 import { AppFooter } from '../components/AppFooter';
+import axiosClient from '../api/axiosClient';
 
 const FollowPage = () => {
     const navigate = useNavigate();
@@ -31,7 +32,7 @@ const FollowPage = () => {
         const fetchList = async () => {
             if (!user) return;
             try {
-                const { data } = await axios.get(`${API_URL}/api/users/${user._id}/follow-list?type=${tab}`);
+                const { data } = await axiosClient.get(`/api/users/${user._id}/follow-list?type=${tab}`);
                 setList(data);
             } catch (error) { 
                 console.error("Lỗi lấy danh sách bạn bè", error); 

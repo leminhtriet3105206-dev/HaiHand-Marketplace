@@ -4,6 +4,7 @@ import axios from 'axios';
 import { AppHeader } from '../components/AppHeader';
 import { AppFooter } from '../components/AppFooter';
 import { useToast } from '../components/Toast';
+import axiosClient from '../api/axiosClient';
 
 
 const PublicProfile = () => {
@@ -37,7 +38,7 @@ const PublicProfile = () => {
 
     
     if (currentUser && currentUser._id !== userId) {
-        axios.get(`${API_URL}/api/users/follow-status`, { 
+        axiosClient.get(`/api/users/follow-status`, { 
             params: { followerId: currentUser._id, followingId: userId } 
         })
         .then(res => {
@@ -64,7 +65,7 @@ const PublicProfile = () => {
     }
     
     try {
-        const { data: resData } = await axios.post(`${API_URL}/api/users/follow`, {
+        const { data: resData } = await axiosClient.post(`/api/users/follow`, {
             followerId: currentUser._id,
             followingId: userId
         });

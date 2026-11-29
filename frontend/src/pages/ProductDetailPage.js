@@ -11,6 +11,7 @@ import {
   trackEvent
 } from '../utils/tracker';
 import { track as trackAnalytics } from '../analytics/tracker';
+import axiosClient from '../api/axiosClient';
 
 
 export default function ProductDetailPage() {
@@ -81,7 +82,7 @@ export default function ProductDetailPage() {
         return;
     }
     try {
-        await axios.post(`${API_URL}/api/users/cart`, {
+        await axiosClient.post(`/api/users/cart`, {
             userId: currentUser._id,
             postId: post._id,
             quantity: 1

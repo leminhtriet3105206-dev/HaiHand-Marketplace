@@ -298,9 +298,8 @@ const requireAdmin = (req, res, next) => {
 };
 
 app.use(createSellerRouter({ upload, sendNotification, sendAdminNotification, io }));
-const shippingController = require('./controllers/shippingController');
 const webhookRouter = require('./routes/webhook');
-app.post('/api/seller/orders/:orderId/ship', protect, shippingController.createShipmentGHN);
+// C8: POST /api/seller/orders/:orderId/ship đã có trong routes/seller.js (protect + isSeller, mount phía trên) -> bỏ bản trùng
 app.use('/api/webhook', webhookRouter);
 app.use('/api/haipay', haipayRouter);
 app.use('/api/shipping', shippingRouter);
@@ -830,27 +829,7 @@ app.get('/api/admin/contact', async (req, res) => {
   }
 });
 
-app.get('/api/admin/unread-chats', async (req, res) => {
-  try {
-    const admin = await User.findOne({ role: 'Admin' });
-    if (!admin) return res.json({ count: 0 });
-    const count = await Message.countDocuments({ receiver: admin._id, isRead: false });
-    res.json({ count });
-  } catch (error) { res.json({ count: 0 }); }
-});
-
-
-app.get('/api/admin/test-notif', async (req, res) => {
-  try {
-    const notif = await sendAdminNotification(
-      '🔔 Thông báo Test Hệ thống',
-      'Tuyệt vời! Hệ thống chuông báo của Admin đang hoạt động rất trơn tru!',
-      '/dashboard',
-      'SYSTEM'
-    );
-    res.json({ message: "Đã bắn thông báo test!", notif });
-  } catch (error) { res.status(500).json({ error: "Lỗi: " + error.message }); }
-});
+// C8: GET /api/admin/unread-chats và /api/admin/test-notif đã có trong routes/adminPortal.js (checkLogin) -> bỏ bản trùng không xác thực
 
 
 app.put('/api/admin/withdraw/:id/approve', requireAdminJWT, async (req, res) => {
@@ -879,26 +858,7 @@ app.put('/api/admin/withdraw/:id/reject', requireAdminJWT, async (req, res) => {
   }
 });
 
-app.get('/users/edit/:id', async (req, res) => {
-  try {
-    const user = await mongoose.model('User').findById(req.params.id);
-    if (!user) return res.redirect('/users');
-    res.render('edit-user', { user });
-  } catch (err) {
-    res.status(500).send("Lỗi tìm người dùng");
-  }
-});
-
-
-app.post('/users/edit/:id', async (req, res) => {
-  try {
-    const { name, email, phone, role } = req.body;
-    await mongoose.model('User').findByIdAndUpdate(req.params.id, { name, email, phone, role });
-    res.redirect('/users');
-  } catch (err) {
-    res.status(500).send("Lỗi cập nhật người dùng");
-  }
-});
+// C8: GET/POST /users/edit/:id đã có trong routes/adminPortal.js (checkLogin) -> bỏ bản trùng không xác thực
 
 
 

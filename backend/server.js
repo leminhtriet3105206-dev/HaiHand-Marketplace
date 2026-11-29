@@ -2443,87 +2443,63 @@ app.get('/api/vnpay/vnpay_ipn', async (req, res) => {
 });
 
 
-const bcrypt = require('bcryptjs');
-const OtpToken = require('./models/OtpToken');
-const { sendOtpEmail } = require('./utils/otpService');
+const otpService = require('./utils/otpService');
 
+const RESET_OTP_GENERIC_MESSAGE = 'Nếu email này đã đăng ký, mã OTP đã được gửi đến hộp thư của bạn.';
+
+// A9: dùng otpService (cooldown 60s, đếm sai nguyên tử); không tiết lộ email có tồn tại hay không
 app.post('/api/users/send-otp', async (req, res) => {
   try {
-    const { email } = req.body;
-    if (!email || !email.trim()) {
-      return res.status(400).json({ message: 'Vui lòng cung cấp email!' });
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ message: 'Vui lòng cung cấp email hợp lệ!' });
     }
-    const cleanEmail = email.trim().toLowerCase();
-    const user = await mongoose.model('User').findOne({ email: cleanEmail });
-
-    if (!user) return res.status(404).json({ message: 'Email này chưa đăng ký tài khoản!' });
-
-    // Generate cryptographically secure 6-digit numeric OTP
-    const generatedOtp = crypto.randomInt(100000, 1000000).toString();
-    const otpHash = await bcrypt.hash(generatedOtp, 10);
-
-    // Invalidate existing reset OTP tokens for this email
-    await OtpToken.deleteMany({ identifier: cleanEmail, purpose: 'RESET_PASSWORD' });
-
-    // Store hashed OTP in MongoDB with 5-minute TTL
-    await OtpToken.create({
-      identifier: cleanEmail,
-      otpHash,
-      purpose: 'RESET_PASSWORD',
-      attempts: 0
-    });
-
-    // Dispatch OTP securely via server-side mailer (never returned in HTTP response)
-    await sendOtpEmail({ email: cleanEmail, otp: generatedOtp, purpose: 'RESET_PASSWORD' });
-
-    res.json({ success: true, message: 'Mã xác thực OTP đã được gửi đến email của bạn!' });
+    const user = await User.findOne({ email }).select('_id isDeleted');
+    if (user && !user.isDeleted) {
+      try {
+        await otpService.createAndSaveOtp(email, 'RESET_PASSWORD');
+      } catch (otpErr) {
+        // Đang trong thời gian chờ 60s: vẫn trả thông báo chung để không lộ email đã đăng ký
+        if (otpErr.statusCode !== 429) throw otpErr;
+      }
+    }
+    res.json({ success: true, message: RESET_OTP_GENERIC_MESSAGE });
   } catch (err) {
-    console.error('Lỗi khi gửi OTP đặt lại mật khẩu:', err);
+    console.error('Lỗi khi gửi OTP đặt lại mật khẩu:', err.message);
     res.status(500).json({ message: 'Lỗi máy chủ khi gửi OTP!' });
   }
 });
 
 app.post('/api/users/reset-password-otp', async (req, res) => {
   try {
-    const { email, otp, newPassword } = req.body;
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const otp = typeof req.body?.otp === 'string' || typeof req.body?.otp === 'number' ? String(req.body.otp).trim() : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
     if (!email || !otp || !newPassword) {
       return res.status(400).json({ message: 'Vui lòng cung cấp đầy đủ email, mã OTP và mật khẩu mới!' });
     }
-    const cleanEmail = email.trim().toLowerCase();
-
-    // Find active token in MongoDB
-    const tokenRecord = await OtpToken.findOne({ identifier: cleanEmail, purpose: 'RESET_PASSWORD' });
-    if (!tokenRecord) {
-      return res.status(400).json({ message: 'Mã OTP đã hết hạn hoặc không tồn tại!' });
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      return res.status(400).json({ message: 'Mật khẩu mới phải có từ 6 đến 128 ký tự' });
     }
 
-    if (tokenRecord.attempts >= 5) {
-      await OtpToken.deleteOne({ _id: tokenRecord._id });
-      return res.status(400).json({ message: 'Bạn đã nhập sai quá 5 lần. Vui lòng yêu cầu mã OTP mới!' });
+    const result = await otpService.verifyOtp(email, otp, 'RESET_PASSWORD');
+    if (!result.valid) {
+      return res.status(400).json({ message: result.message || 'Mã OTP không chính xác hoặc đã hết hạn!' });
     }
 
-    const isMatch = await bcrypt.compare(String(otp).trim(), tokenRecord.otpHash);
-    if (!isMatch) {
-      tokenRecord.attempts += 1;
-      await tokenRecord.save();
-      return res.status(400).json({ message: 'Mã OTP không chính xác!' });
+    // Băm mật khẩu mới + tăng tokenVersion để thu hồi mọi phiên đăng nhập cũ
+    const updated = await User.findOneAndUpdate(
+      { email },
+      { $set: { password: await hashPassword(newPassword) }, $inc: { tokenVersion: 1 } },
+      { new: true }
+    );
+    if (!updated) {
+      return res.status(400).json({ message: 'Mã OTP không chính xác hoặc đã hết hạn!' });
     }
 
-    const user = await mongoose.model('User').findOne({ email: cleanEmail });
-    if (!user) {
-      return res.status(404).json({ message: 'Không tìm thấy người dùng!' });
-    }
-
-    // Securely hash new password before persistence
-    user.password = await bcrypt.hash(newPassword, 10);
-    await user.save();
-
-    // Consume token immediately after successful reset
-    await OtpToken.deleteOne({ _id: tokenRecord._id });
-
-    res.json({ success: true, message: 'Đổi mật khẩu thành công!' });
+    res.json({ success: true, message: 'Đổi mật khẩu thành công! Vui lòng đăng nhập lại.' });
   } catch (err) {
-    console.error('Lỗi khi đặt lại mật khẩu bằng OTP:', err);
+    console.error('Lỗi khi đặt lại mật khẩu bằng OTP:', err.message);
     res.status(500).json({ message: 'Lỗi hệ thống khi đặt lại mật khẩu!' });
   }
 });

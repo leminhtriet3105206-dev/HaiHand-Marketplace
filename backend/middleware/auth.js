@@ -53,11 +53,9 @@ function createJwtGuard({ allowWalletToken = false } = {}) {
       return res.status(403).json({ message: 'Tài khoản của bạn đã bị khóa' });
     }
 
-    if (
-      typeof decoded.tv === 'number' &&
-      typeof user.tokenVersion === 'number' &&
-      decoded.tv !== user.tokenVersion
-    ) {
+    // Token cũ không có `tv` được coi là phiên bản 0, nên bị thu hồi ngay khi tokenVersion tăng
+    const tokenTv = typeof decoded.tv === 'number' ? decoded.tv : 0;
+    if (typeof user.tokenVersion === 'number' && tokenTv !== user.tokenVersion) {
       return res.status(401).json({ message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại' });
     }
 

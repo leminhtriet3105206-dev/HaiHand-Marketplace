@@ -68,6 +68,8 @@ const userSchema = new mongoose.Schema({
     walletRegisteredAt: { type: Date },
     firebaseUid: { type: String, default: '', sparse: true },
     lastActive: { type: Date, default: Date.now },
+    // A9/C6: tăng khi đặt lại mật khẩu để thu hồi các JWT cũ
+    tokenVersion: { type: Number, default: 0 },
     bankInfo: {
         name: { type: String, default: '' },
         accountNumber: { type: String, default: '' },

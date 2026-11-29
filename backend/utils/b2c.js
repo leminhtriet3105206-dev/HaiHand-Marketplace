@@ -112,7 +112,8 @@ function signUserToken(user) {
       id: user._id,
       role: user.role,
       isSeller: !!user.isSeller,
-      sellerStatus: user.sellerStatus || 'none'
+      sellerStatus: user.sellerStatus || 'none',
+      tv: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0
     },
     JWT_SECRET,
     { expiresIn: '7d' }

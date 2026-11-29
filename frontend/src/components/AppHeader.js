@@ -83,9 +83,7 @@ export const AppHeader = ({ onSearch, onHome }) => {
   const fetchNotifications = useCallback(async () => {
     if (user?._id) {
       try {
-        const { data } = await axios.get(`${API_URL}/api/notifications?role=buyer`, {
-          headers: { userid: user._id }
-        });
+        const { data } = await axiosClient.get(`/api/notifications?role=buyer`);
         setNotifications(data.notifications || []);
         setNotifCount(data.unreadCount || 0);
       } catch (err) {
@@ -95,7 +93,7 @@ export const AppHeader = ({ onSearch, onHome }) => {
       setNotifications([]);
       setNotifCount(0);
     }
-  }, [API_URL, user?._id]);
+  }, [user?._id]);
 
   useEffect(() => {
     refreshProfile();
@@ -160,9 +158,7 @@ export const AppHeader = ({ onSearch, onHome }) => {
     setIsNotifOpen(false);
     if (!notif.isRead) {
       try {
-        await axios.put(`${API_URL}/api/notifications/${notif._id}/read`, {}, {
-          headers: { userid: user._id }
-        });
+        await axiosClient.put(`/api/notifications/${notif._id}/read`, {});
         setNotifications(prev => prev.map(n => n._id === notif._id ? { ...n, isRead: true } : n));
         setNotifCount(prev => Math.max(0, prev - 1));
       } catch (e) {}
@@ -175,9 +171,7 @@ export const AppHeader = ({ onSearch, onHome }) => {
 
   const handleMarkAllRead = async () => {
     try {
-      await axios.put(`${API_URL}/api/notifications/read-all`, { role: 'buyer' }, {
-        headers: { userid: user._id }
-      });
+      await axiosClient.put(`/api/notifications/read-all`, { role: 'buyer' });
       setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
       setNotifCount(0);
     } catch (e) {

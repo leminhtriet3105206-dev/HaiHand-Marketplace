@@ -91,8 +91,7 @@ export default function ProfilePage() {
             const token = currentUser?.token || localStorage.getItem('token') || '';
             const authConfig = {
                 headers: {
-                    ...(token ? { Authorization: 'Bearer ' + token } : {}),
-                    userid: currentUser._id
+                    ...(token ? { Authorization: 'Bearer ' + token } : {})
                 },
                 withCredentials: true
             };

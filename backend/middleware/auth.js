@@ -2,49 +2,12 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { JWT_SECRET } = require('../utils/b2c');
 
-async function protect(req, res, next) {
-  let userId = null;
-  const authHeader = req.headers.authorization;
-
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const rawToken = authHeader.split(' ')[1];
-    if (rawToken && rawToken !== 'undefined' && rawToken !== 'null') {
-      try {
-        const decoded = jwt.verify(rawToken, JWT_SECRET);
-        userId = decoded.id || decoded._id;
-        req.tokenPayload = decoded;
-      } catch (e) {
-        // Nếu có fallback header userid thì cho phép kiểm tra tiếp, nếu không thì trả về 401
-        if (!req.headers.userid) {
-          return res.status(401).json({ message: 'Token không hợp lệ hoặc đã hết hạn' });
-        }
-      }
-    }
-  }
-
-  if (!userId) {
-    userId = req.headers.userid || req.headers.userid || req.body?.userId || req.query?.userId;
-  }
-
-  if (!userId) {
-    return res.status(401).json({ message: 'Vui lòng đăng nhập' });
-  }
-
-  const user = await User.findById(userId).select('-password');
-  if (!user) {
-    return res.status(401).json({ message: 'Không tìm thấy người dùng' });
-  }
-
-  req.user = user;
-  next();
+function isWalletToken(decoded) {
+  return Boolean(decoded) && (decoded.sessionType === 'HAIPAY_WALLET' || decoded.aud === 'haipay');
 }
 
-/**
- * Strict JWT-only authentication middleware (A2 / A3).
- * - Chỉ chấp nhận `Authorization: Bearer <token>`, KHÔNG fallback sang header/body/query userId.
- * - Từ chối nếu tài khoản bị khóa, bị ban, đã xóa mềm hoặc tokenVersion không khớp.
- */
-async function protectStrict(req, res, next) {
+function createJwtGuard({ allowWalletToken = false } = {}) {
+  return async function jwtGuard(req, res, next) {
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -65,6 +28,10 @@ async function protectStrict(req, res, next) {
 
     if (decoded.type === 'refresh') {
       return res.status(401).json({ message: 'Không thể sử dụng refresh token cho API này' });
+    }
+
+    if (!allowWalletToken && isWalletToken(decoded)) {
+      return res.status(401).json({ message: 'Phiên Ví HaiPay không dùng được cho API này, vui lòng đăng nhập HaiHand' });
     }
 
     const userId = decoded.id || decoded._id;
@@ -100,7 +67,24 @@ async function protectStrict(req, res, next) {
   } catch (err) {
     return res.status(500).json({ message: 'Lỗi xác thực người dùng' });
   }
+  };
 }
+
+/**
+ * Strict JWT-only authentication middleware.
+ * - Chỉ chấp nhận `Authorization: Bearer <token>`, KHÔNG fallback sang header/body/query userId.
+ * - Từ chối token Ví HaiPay, tài khoản bị khóa/ban/xóa mềm hoặc tokenVersion không khớp.
+ */
+const protectStrict = createJwtGuard({ allowWalletToken: false });
+
+/**
+ * A1: `protect` giữ tên cũ để không vỡ import, nhưng giờ chính là `protectStrict`
+ * (không còn fallback header `userid` / body.userId / query.userId).
+ */
+const protect = protectStrict;
+
+/** Như protectStrict nhưng nhận cả token Ví HaiPay (dùng cho API ví: rút tiền, lịch sử giao dịch). */
+const protectUserOrWallet = createJwtGuard({ allowWalletToken: true });
 
 function isSeller(req, res, next) {
   if (!req.user) {
@@ -159,7 +143,7 @@ async function optionalJwtAuth(req, res, next) {
     }
 
     const decoded = jwt.verify(rawToken, JWT_SECRET);
-    if (decoded.type === 'refresh') return next();
+    if (decoded.type === 'refresh' || isWalletToken(decoded)) return next();
     const userId = decoded.id || decoded._id;
     if (!userId) return next();
 
@@ -174,4 +158,4 @@ async function optionalJwtAuth(req, res, next) {
   return next();
 }
 
-module.exports = { protect, protectStrict, optionalJwtAuth, isSeller, isAdmin };
+module.exports = { protect, protectStrict, protectUserOrWallet, isWalletToken, optionalJwtAuth, isSeller, isAdmin };

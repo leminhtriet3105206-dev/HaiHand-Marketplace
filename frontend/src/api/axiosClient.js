@@ -15,9 +15,6 @@ axiosClient.interceptors.request.use((config) => {
       if (user?.token) {
         config.headers.Authorization = `Bearer ${user.token}`;
       }
-      if (user?._id) {
-        config.headers.userid = user._id;
-      }
     }
   } catch (e) { }
 

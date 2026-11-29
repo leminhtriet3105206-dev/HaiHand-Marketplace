@@ -77,7 +77,7 @@ const Header = ({ keyword: propKeyword, setKeyword: propSetKeyword, onSearch, lo
           if (user.token) {
             axiosClient.get('/api/messages/unread-count').then(({ data }) => setUnreadCount(data.count || 0)).catch(() => {});
           }
-          axios.get(`${API_URL}/api/notifications`, { headers: { 'userid': user._id } }).then(({ data }) => {
+          axiosClient.get(`/api/notifications`).then(({ data }) => {
               setNotifications(data.notifications || []);
               setNotifCount(data.unreadCount || 0);
           });
@@ -147,7 +147,7 @@ const Header = ({ keyword: propKeyword, setKeyword: propSetKeyword, onSearch, lo
   const handleNotificationClick = async (id, link) => {
       setShowNotifMenu(false);
       try { 
-        await axios.put(`${API_URL}/api/notifications/${id}/read`, {}, { headers: { 'userid': user._id } }); 
+        await axiosClient.put(`/api/notifications/${id}/read`, {}); 
         setNotifCount(prev => Math.max(0, prev - 1));
         setNotifications(prev => prev.map(n => n._id === id ? { ...n, isRead: true } : n));
       } catch(e){}
@@ -156,7 +156,7 @@ const Header = ({ keyword: propKeyword, setKeyword: propSetKeyword, onSearch, lo
 
   const handleReadAll = async () => {
       try { 
-        await axios.put(`${API_URL}/api/notifications/read-all`, {}, { headers: { 'userid': user._id } }); 
+        await axiosClient.put(`/api/notifications/read-all`, {}); 
         setNotifCount(0);
         setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
       } catch(e){}

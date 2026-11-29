@@ -84,3 +84,14 @@ describe('C6 – admin theo DB + tokenVersion', () => {
     expect(await run(tokenFor(ctx.buyer, { tv: 3 }))).toBeUndefined();
   });
 });
+
+describe('C6 – route tự verify JWT cũng chặn token đã thu hồi', () => {
+  beforeEach(() => resetAll());
+  test('PUT /api/users/profile/:id và change-password với token cũ -> 401', async () => {
+    const u = fakes.User.seed({ name: 'U', password: await hashPassword('Old@1234'), tokenVersion: 1 });
+    const stale = tokenFor(u, { tv: 0 });
+    expect((await request(app).put(`/api/users/profile/${u._id}`).set(bearer(stale)).send({ name: 'Hacker' })).status).toBe(401);
+    expect(fakes.User.raw(u._id).name).toBe('U');
+    expect((await request(app).put(`/api/users/change-password/${u._id}`).set(bearer(stale)).send({ oldPassword: 'Old@1234', newPassword: 'New@1234' })).status).toBe(401);
+  });
+});

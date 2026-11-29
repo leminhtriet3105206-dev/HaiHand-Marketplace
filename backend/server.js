@@ -882,7 +882,7 @@ app.get('/api/users/search', protectStrict, async (req, res) => {
   } catch (error) { res.status(500).json({ message: 'Lỗi server khi tìm kiếm' }); }
 });
 
-app.put('/api/users/change-password/:id', async (req, res) => {
+app.put('/api/users/change-password/:id', protectStrict, async (req, res) => { // C6
   try {
     const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
     if (!bearer) return res.status(401).json({ message: 'Vui lòng đăng nhập.' });
@@ -995,7 +995,8 @@ app.get('/api/users/profile', protectStrict, async (req, res) => {
   }
 });
 
-app.put('/api/users/profile/:id', upload.single('avatar'), async (req, res) => {
+// C6: protectStrict trước -> token đã thu hồi (tokenVersion) / tài khoản khóa bị chặn
+app.put('/api/users/profile/:id', protectStrict, upload.single('avatar'), async (req, res) => {
   try {
     const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
     if (!bearer) return res.status(401).json({ message: 'Vui lòng đăng nhập.' });

@@ -12,6 +12,8 @@ const userSchema = new mongoose.Schema({
   lockedUntil: { type: Date, default: null },
   isBanned: { type: Boolean, default: false },
   isDeleted: { type: Boolean, default: false },
+  // C6: dùng chung với backend để thu hồi JWT khi khóa / đổi quyền
+  tokenVersion: { type: Number, default: 0 },
   deletedAt: { type: Date, default: null },
   isSeller: { type: Boolean, default: false },
   sellerStatus: { 

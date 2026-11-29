@@ -18,7 +18,7 @@ const User = require('./models/User');
 const SupportConversation = require('./models/SupportConversation');
 const Order = require('./models/Order');
 const { Product, Post } = require('./models/Product');
-const { protect, protectStrict, protectUserOrWallet, optionalJwtAuth, optionalUserOrWallet, isSeller } = require('./middleware/auth');
+const { protect, protectStrict, protectUserOrWallet, optionalJwtAuth, optionalUserOrWallet, isSeller, verifyAdminBearer } = require('./middleware/auth');
 const walletService = require('./services/walletService');
 const { initSocket } = require('./socket');
 const Transaction = require('./models/Transaction');
@@ -277,18 +277,18 @@ const requireAdmin = (req, res, next) => {
   }
   if (req.session?.adminId) return next();
 
-  // Support Bearer JWT for API endpoints
+  // Support Bearer JWT for API endpoints (C6: role từ DB + tokenVersion)
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.split(' ')[1];
-    try {
-      const jwt = require('jsonwebtoken');
-      const decoded = jwt.verify(token, JWT_SECRET);
-      if (decoded.role === 'Admin') {
-        req.adminId = decoded.id;
+    return verifyAdminBearer(authHeader.split(' ')[1])
+      .then((result) => {
+        // Giữ contract cũ của requireAdmin: mọi Bearer không hợp lệ -> 401
+        if (!result.user) return res.status(401).json({ message: 'Truy cập bị từ chối' });
+        req.adminId = result.user._id;
+        req.adminUser = result.user;
         return next();
-      }
-    } catch (e) { }
+      })
+      .catch(() => res.status(500).json({ message: 'Lỗi xác thực quản trị' }));
   }
 
   if (req.originalUrl && req.originalUrl.startsWith('/api/')) {
@@ -367,7 +367,7 @@ app.post('/api/admin/login', async (req, res) => {
         console.warn('Admin password hash upgrade warning:', upgradeErr.message);
       }
     }
-    const token = jwt.sign({ id: admin._id, role: admin.role }, JWT_SECRET, { expiresIn: '1d' });
+    const token = jwt.sign({ id: admin._id, role: admin.role, tv: typeof admin.tokenVersion === 'number' ? admin.tokenVersion : 0 }, JWT_SECRET, { expiresIn: '1d' });
     res.status(200).json({ message: 'Đăng nhập thành công', token, user: sanitizeUser(admin) });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server' });
@@ -375,20 +375,20 @@ app.post('/api/admin/login', async (req, res) => {
 });
 
 // Middleware xác thực JWT cho Admin
-const requireAdminJWT = (req, res, next) => {
+// C6: role lấy từ DB + so khớp tokenVersion (verifyAdminBearer)
+const requireAdminJWT = async (req, res, next) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ message: 'Truy cập bị từ chối' });
   }
-  const token = authHeader.split(' ')[1];
   try {
-    const jwt = require('jsonwebtoken');
-    const decoded = jwt.verify(token, JWT_SECRET);
-    if (decoded.role !== 'Admin') return res.status(403).json({ message: 'Bạn không có quyền quản trị!' });
-    req.adminId = decoded.id;
-    next();
+    const result = await verifyAdminBearer(authHeader.split(' ')[1]);
+    if (!result.user) return res.status(result.status).json({ message: result.message });
+    req.adminId = result.user._id;
+    req.adminUser = result.user;
+    return next();
   } catch (err) {
-    res.status(401).json({ message: 'Token không hợp lệ hoặc đã hết hạn' });
+    return res.status(500).json({ message: 'Lỗi xác thực quản trị' });
   }
 };
 
@@ -486,6 +486,7 @@ app.put('/api/admin/users/:id/ban', requireAdminJWT, async (req, res) => {
     if (user.role === 'Admin') return res.status(403).json({ message: 'Không thể khóa Admin!' });
 
     user.isBanned = !user.isBanned;
+    user.tokenVersion = (Number(user.tokenVersion) || 0) + 1; // C6: khóa/mở khóa -> thu hồi JWT cũ
     await user.save();
     res.json({ message: user.isBanned ? 'Đã khóa tài khoản!' : 'Đã mở khóa tài khoản!', isBanned: user.isBanned });
   } catch (error) { res.status(500).json({ message: 'Lỗi server' }); }
@@ -500,6 +501,7 @@ app.delete('/api/admin/users/:id', requireAdminJWT, async (req, res) => {
     user.isDeleted = true;
     user.deletedAt = new Date();
     user.isBanned = true;
+    user.tokenVersion = (Number(user.tokenVersion) || 0) + 1; // C6
     await user.save();
     res.json({ message: 'Đã xóa mềm tài khoản người dùng!', user: sanitizeUser(user) });
   } catch (error) { res.status(500).json({ message: 'Lỗi khi xóa người dùng' }); }
@@ -931,8 +933,10 @@ app.put('/api/users/change-password/:id', async (req, res) => {
     if (!user) return res.status(404).json({ message: 'Không tìm thấy người dùng' });
     if (!(await verifyPassword(oldPassword, user.password))) return res.status(400).json({ message: 'Mật khẩu hiện tại không đúng!' });
     user.password = await hashPassword(newPassword);
+    user.tokenVersion = (Number(user.tokenVersion) || 0) + 1; // C6: đổi mật khẩu -> thu hồi mọi phiên cũ
     await user.save();
-    res.status(200).json({ message: 'Đổi mật khẩu thành công!' });
+    // Trả token mới để phiên hiện tại tiếp tục dùng được
+    res.status(200).json({ message: 'Đổi mật khẩu thành công!', token: signUserToken(user) });
   } catch (err) { res.status(err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError' ? 401 : 500).json({ message: 'Không thể đổi mật khẩu. Vui lòng đăng nhập lại.' }); }
 });
 

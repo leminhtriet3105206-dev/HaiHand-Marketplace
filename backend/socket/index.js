@@ -91,6 +91,11 @@ function initSocket(io) {
       if (isLocked) {
         return next(new Error('FORBIDDEN: Tài khoản đã bị khóa'));
       }
+      // C6: token đã bị thu hồi (đổi mật khẩu / khóa / đổi quyền)
+      const tokenTv = typeof decoded.tv === 'number' ? decoded.tv : 0;
+      if (typeof user.tokenVersion === 'number' && tokenTv !== user.tokenVersion) {
+        return next(new Error('UNAUTHORIZED: Phiên đăng nhập đã hết hạn'));
+      }
 
       socket.data.userId = user._id.toString();
       socket.data.user = user;

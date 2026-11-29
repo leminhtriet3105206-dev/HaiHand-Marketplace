@@ -818,6 +818,7 @@ function createAdminPortalRouter({
       const isCurrentlyLocked = user.status === 'locked' || user.isBanned === true;
       user.status = isCurrentlyLocked ? 'active' : 'locked';
       user.isBanned = !isCurrentlyLocked;
+      user.tokenVersion = (Number(user.tokenVersion) || 0) + 1; // C6: thu hồi JWT cũ
       await user.save();
       res.json({ success: true, isLocked: !isCurrentlyLocked, status: user.status });
     } catch (err) {
@@ -832,6 +833,7 @@ function createAdminPortalRouter({
         const isCurrentlyLocked = user.status === 'locked' || user.isBanned === true;
         user.status = isCurrentlyLocked ? 'active' : 'locked';
         user.isBanned = !isCurrentlyLocked;
+        user.tokenVersion = (Number(user.tokenVersion) || 0) + 1; // C6
         await user.save();
       }
     } catch (err) { }
@@ -872,14 +874,15 @@ function createAdminPortalRouter({
     try {
       const { name, email, phone, role, status } = req.body;
       const isLocked = status === 'locked';
-      await User.findByIdAndUpdate(req.params.id, {
-        name,
-        email,
-        phone,
-        role,
-        status: isLocked ? 'locked' : 'active',
-        isBanned: isLocked
-      });
+      const current = await User.findById(req.params.id).select('role status isBanned');
+      if (!current) return res.redirect('/users');
+      const update = {
+        $set: { name, email, phone, role, status: isLocked ? 'locked' : 'active', isBanned: isLocked }
+      };
+      // C6: đổi quyền hoặc khóa -> tăng tokenVersion để thu hồi JWT đang dùng
+      const wasLocked = current.status === 'locked' || current.isBanned === true;
+      if ((role && role !== current.role) || wasLocked !== isLocked) update.$inc = { tokenVersion: 1 };
+      await User.findByIdAndUpdate(req.params.id, update);
     } catch (err) { }
     res.redirect('/users');
   });

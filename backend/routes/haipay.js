@@ -156,7 +156,8 @@ router.post('/register', async (req, res) => {
         email: user.email,
         isWalletActive: true,
         sessionType: 'HAIPAY_WALLET',
-        aud: 'haipay'
+        aud: 'haipay',
+        tv: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0 // C6
       },
       JWT_SECRET,
       { expiresIn: '7d' }
@@ -242,7 +243,8 @@ router.post('/login', async (req, res) => {
         email: user.email,
         isWalletActive: true,
         sessionType: 'HAIPAY_WALLET',
-        aud: 'haipay'
+        aud: 'haipay',
+        tv: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0 // C6
       },
       JWT_SECRET,
       { expiresIn: '7d' }
@@ -363,7 +365,8 @@ router.post('/verify-firebase', async (req, res) => {
         phone: user.phone || user.walletPhone,
         isWalletActive: true,
         sessionType: 'HAIPAY_WALLET',
-        aud: 'haipay'
+        aud: 'haipay',
+        tv: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0 // C6
       },
       JWT_SECRET,
       { expiresIn: '7d' }

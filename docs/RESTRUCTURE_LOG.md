@@ -49,3 +49,54 @@ Chưa kiểm tra được với MongoDB thật và `.env` thật. Bạn nên ch�
 
 - Không có `.gitignore`, `.env*`, `backend/.playwright-cli/`, `**/__pycache__/` trong bản tải lên (có thể do dotfile/thư mục bị bỏ khi tải). Repo thật của bạn có thể khác; R1 sẽ dùng lệnh có `--ignore-unmatch`.
 - `frontend/build/` (14 file) và `backend/uploads/` (3 ảnh gif) đang nằm trong bản tải lên, tức nhiều khả năng đang được commit.
+
+## R1 – Dọn rác khỏi git (2026-11-30)
+
+Bạn đã duyệt kế hoạch R1 theo khuyến nghị: gỡ `backend/uploads/`, `frontend/build/`, `repomix-output.xml` và `output/` khỏi git nhưng giữ file trên máy.
+
+### Xóa hẳn (patch `refactor(R1): remove junk files`)
+
+| File | Lý do |
+|---|---|
+| `backend/{` | Output trợ giúp của playwright-cli bị ghi nhầm thành file |
+| `backend/test_upload.js`, `backend/test_chatbot.js`, `backend/extract_routes.js` | Script nháp, không nằm trong `npm test`; `extract_routes.js` được thay bằng `scripts/dev/dump-routes.js` |
+| `frontend/src/pages/fix_url.py`, `frontend/src/pages/gen_edit.py` | Script sửa/sinh code dùng một lần |
+| `backend/dummy.jpg`, `backend/real_valid.jpg`, `backend/valid_test.jpg` | Ảnh test không test nào dùng (chỉ `test_upload.js` đọc `valid_test.jpg`), nên xóa thay vì dời vào `test/fixtures/` |
+
+Trước khi xóa đã `git grep` toàn repo (frontend, mobile, admin, backend, analytics, docker-compose, Dockerfile, package.json, README, docs): không code nào tham chiếu, chỉ tài liệu FIX_MAIN_2911 nhắc tới.
+
+### Gỡ khỏi git, giữ trên máy (script `r1-untrack.ps1`, commit `chore(R1): untrack generated files and add .gitignore`)
+
+Patch không làm được "gỡ khỏi git mà giữ file", nên phần này là script PowerShell chạy sau khi áp patch.
+
+| Đường dẫn | Lệnh | File trên máy |
+|---|---|---|
+| `repomix-output.xml` | `git rm --cached` | Giữ |
+| `output/` | `git rm -r --cached` | Giữ (các script trong `backend/scripts/` ghi vào đây) |
+| `frontend/build/` | `git rm -r --cached` | Giữ |
+| `backend/uploads/` | `git rm -r --cached` | Giữ. Máy mới clone repo sẽ không có 3 ảnh gif này. |
+| `backend/.playwright-cli/` | `git rm -r --ignore-unmatch` + xóa thư mục | Xóa (không có trong bản tải lên) |
+| `**/__pycache__/`, `*.pyc` | `git rm --ignore-unmatch` + xóa thư mục trong `analytics/` | Xóa (không có trong bản tải lên) |
+
+`.gitignore` ở gốc: script chỉ thêm dòng còn thiếu, không sửa dòng cũ: `**/__pycache__/`, `*.pyc`, `.playwright-cli/`, `repomix-output*.xml`, `output/`, `backend/uploads/`, `*.log`, `.DS_Store`, `frontend/build/`, `node_modules/`, `.env`. Hai dòng cuối không có trong RESTRUCTURE.md, thêm vì bản tải lên không có `.gitignore` nào để biết repo thật đã chặn chưa. Cuối script có bước liệt kê file vẫn được theo dõi dù khớp `.gitignore` (ví dụ `.env` nếu từng bị commit).
+
+`backend/public/uploads/` và `admin/public/uploads/` không đụng tới; để R4 xử lý khi gộp admin.
+
+`frontend/package-lock.json`: `npm ci` chạy được, không cần sửa.
+
+**Việc bạn phải tự làm:** `repomix-output.xml` có khóa Cloudinary thật. Gỡ khỏi git không xóa nó khỏi lịch sử, nên phải đổi khóa Cloudinary.
+
+### Kiểm tra sau R1
+
+Đã chạy trên bản sao có áp patch R1 cùng các lệnh git tương đương script (script PowerShell chưa chạy được ở đây vì môi trường không có PowerShell).
+
+| Kiểm tra | Mốc R0 | Sau R1 |
+|---|---|---|
+| `dump-routes` so với `docs/routes.before.txt` và bản `--ordered` | 218 dòng | Giống hệt |
+| Jest backend | 242/242 (thoát mã 1, lỗi có sẵn) | 242/242 (thoát mã 1, như cũ) |
+| `node --test` backend | 26/26 | 26/26 |
+| `npm ci` + `npx react-scripts build` | Build được, 22 cảnh báo | Build được, 22 cảnh báo |
+| `pytest` analytics | 6/6 | 6/6 |
+| Backend 4000: `GET /api/posts`, Socket.IO handshake, `/login`; admin 4001 `/login` | 200 / OK / 200 / 200 | 200 / OK / 200 / 200 |
+
+Sau khi build, `frontend/build/` không còn hiện trong `git status` (đã bị ignore).

@@ -702,20 +702,51 @@ app.post('/api/admin/refund-order/:orderId', requireAdmin, async (req, res) => {
 
 // Legacy /admin/revenue removed (handled by routes/adminPortal.js)
 
-app.delete('/api/posts/:id', async (req, res) => {
+function canManageProduct(user, product) {
+  if (!user || !product) return false;
+  if (user.role === 'Admin') return true;
+  const ownerId = productOwnerId(product);
+  return Boolean(ownerId) && ownerId === String(user._id);
+}
+
+async function loadManageableProduct(req, res, next) {
   try {
-    const deletedPost = await Post.findByIdAndDelete(req.params.id);
-    if (!deletedPost) return res.status(404).json({ message: "Không tìm thấy bài đăng để xóa" });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
+    }
+    const product = await Post.findById(req.params.id).select('sellerId author status');
+    if (!product || product.status === 'DELETED') return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
+    if (!canManageProduct(req.user, product)) {
+      return res.status(403).json({ message: 'Bạn không có quyền sửa sản phẩm này' });
+    }
+    req.product = product;
+    return next();
+  } catch (err) {
+    return res.status(500).json({ message: 'Lỗi kiểm tra quyền sản phẩm' });
+  }
+}
 
-    // Fix Orphaned Records: Remove the deleted post from all carts and favorites
-    await mongoose.model('User').updateMany({}, {
-      $pull: {
-        cart: { product: deletedPost._id },
-        favorites: deletedPost._id
-      }
-    });
+// A5: chỉ chủ sản phẩm hoặc Admin được xóa; luôn xóa mềm (giữ lịch sử đơn hàng)
+app.delete('/api/posts/:id', protectStrict, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: "Không tìm thấy bài đăng để xóa" });
+    }
+    const post = await Post.findById(req.params.id).select('sellerId author status');
+    if (!post || post.status === 'DELETED') return res.status(404).json({ message: "Không tìm thấy bài đăng để xóa" });
+    if (!canManageProduct(req.user, post)) {
+      return res.status(403).json({ message: 'Bạn không có quyền xóa sản phẩm này' });
+    }
 
-    res.status(200).json({ message: "Đã trảm thành công!" });
+    await Post.updateOne({ _id: post._id }, { $set: { status: 'DELETED', deletedAt: new Date(), deletedBy: req.user._id } });
+
+    // Gỡ sản phẩm khỏi giỏ hàng / yêu thích của những người đang có nó
+    await User.updateMany(
+      { $or: [{ 'cart.product': post._id }, { favorites: post._id }] },
+      { $pull: { cart: { product: post._id }, favorites: post._id } }
+    );
+
+    res.status(200).json({ message: "Đã xóa sản phẩm" });
   } catch (error) {
     res.status(500).json({ message: "Lỗi Server khi xóa bài" });
   }
@@ -1162,19 +1193,55 @@ app.get('/api/posts/:id', async (req, res, next) => {
     }
     const post = await Post.findById(req.params.id)
       .populate('author sellerId', 'name avatar phone email createdAt shopInfo isSeller sellerStatus');
+    if (!post || post.status === 'DELETED') return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
     res.status(200).json(post);
   } catch (error) { res.status(500).json({ message: 'Lỗi' }); }
 });
 
-app.put('/api/posts/:id', upload.array('images', 5), async (req, res) => {
+// A5: chỉ chủ sản phẩm hoặc Admin được sửa; chỉ nhận các field mô tả sản phẩm
+app.put('/api/posts/:id', protectStrict, loadManageableProduct, upload.array('images', 5), async (req, res) => {
   try {
-    const { title, price, category, location, description, quantity, details } = req.body;
-    let updateData = { title, price, category, location, description, quantity };
+    const body = req.body || {};
+    const updateData = {};
 
-    if (details) {
+    const title = body.title ?? body.name;
+    if (title !== undefined) {
+      const clean = String(title).trim();
+      if (!clean || clean.length > 200) return res.status(400).json({ message: 'Tên sản phẩm không hợp lệ' });
+      updateData.title = clean;
+      updateData.name = clean;
+    }
+    if (body.price !== undefined) {
+      const price = Number(body.price);
+      if (!Number.isInteger(price) || price < 1000 || price > 10000000000) {
+        return res.status(400).json({ message: 'Giá phải là số nguyên từ 1.000đ trở lên' });
+      }
+      updateData.price = price;
+    }
+    const stockRaw = body.stockQuantity ?? body.quantity;
+    if (stockRaw !== undefined) {
+      const stock = Number(stockRaw);
+      if (!Number.isInteger(stock) || stock < 0 || stock > 100000) {
+        return res.status(400).json({ message: 'Số lượng tồn kho phải là số nguyên không âm' });
+      }
+      updateData.stockQuantity = stock;
+      updateData.quantity = stock;
+    }
+    for (const field of ['category', 'location', 'description', 'condition']) {
+      if (body[field] !== undefined) updateData[field] = String(body[field]).slice(0, field === 'description' ? 5000 : 200);
+    }
+
+    if (body.details) {
       try {
-        updateData.details = JSON.parse(details);
-        if (updateData.details.condition) updateData.condition = updateData.details.condition;
+        const parsed = typeof body.details === 'string' ? JSON.parse(body.details) : body.details;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const details = {};
+          for (const [k, v] of Object.entries(parsed).slice(0, 30)) {
+            if (typeof k === 'string' && !k.startsWith('$') && !k.includes('.')) details[k] = String(v ?? '').slice(0, 200);
+          }
+          updateData.details = details;
+          if (details.condition) updateData.condition = details.condition;
+        }
       } catch (e) { }
     }
 
@@ -1182,10 +1249,10 @@ app.put('/api/posts/:id', upload.array('images', 5), async (req, res) => {
       updateData.images = req.files.map(file => file.path || file.filename);
     }
 
-    const updatedPost = await Post.findByIdAndUpdate(req.params.id, updateData, { new: true });
+    const updatedPost = await Post.findByIdAndUpdate(req.product._id, { $set: updateData }, { new: true });
     if (updatedPost) await refreshProductSearch(updatedPost, Boolean(req.files?.length));
     res.status(200).json(updatedPost);
-  } catch (error) { res.status(500).json({ message: "Lỗi Server: " + error.message }); }
+  } catch (error) { res.status(500).json({ message: "Lỗi Server khi cập nhật sản phẩm" }); }
 });
 
 // ==========================================

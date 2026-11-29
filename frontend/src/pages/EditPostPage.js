@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
+import axiosClient from '../api/axiosClient';
 import { useNavigate, Link, useParams } from 'react-router-dom';
 import { AppHeader } from '../components/AppHeader';
 import { AppFooter } from '../components/AppFooter';
@@ -170,7 +171,7 @@ export default function EditPostPage() {
     files.forEach(file => data.append('images', file));
 
     try {
-        await axios.put(`${API_URL}/api/posts/${id}`, data);
+        await axiosClient.put(`/api/posts/${id}`, data);
         toast.success('Thành công', "Cập nhật tin thành công và đang chờ duyệt!");
         navigate('/profile');
     } catch (error) { 

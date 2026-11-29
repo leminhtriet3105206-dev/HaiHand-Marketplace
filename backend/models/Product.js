@@ -34,6 +34,8 @@ const productSchema = new mongoose.Schema({
   imageEmbeddings: { type: [[Number]], default: undefined, select: false },
   imageEmbeddingImages: { type: [String], default: undefined, select: false },
   imageEmbeddingModel: { type: String, default: '', select: false },
+  deletedAt: { type: Date },
+  deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   status: {
     type: String,
     enum: ['active', 'inactive', 'out_of_stock', 'PENDING', 'APPROVED', 'SOLD', 'DELETED', 'Pending'],

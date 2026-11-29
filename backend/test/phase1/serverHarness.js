@@ -22,7 +22,7 @@ const { Post } = require('../../models/Product');
 const OtpToken = require('../../models/OtpToken');
 
 const fakes = {
-  User: patchModel(User),
+  User: patchModel(User, { hidden: ['password', 'walletPin'] }),
   Transaction: patchModel(Transaction),
   Notification: patchModel(Notification),
   Order: patchModel(Order),

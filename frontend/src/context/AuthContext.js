@@ -1,9 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
-import axios from 'axios';
+import axiosClient from '../api/axiosClient';
 
 const AuthContext = createContext(null);
-
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
 
 const getStoredUser = () => {
   try {
@@ -25,8 +23,13 @@ export const AuthProvider = ({ children }) => {
       setUser(null);
       return;
     }
+    if (!stored.token) {
+      setUser(stored);
+      return;
+    }
     try {
-      const { data } = await axios.get(`${API_URL}/api/users/${stored._id}`);
+      // A6: hồ sơ đầy đủ chỉ lấy theo token của chính mình
+      const { data } = await axiosClient.get('/api/users/profile');
       if (data) {
         const merged = { ...stored, ...data, token: data.token || stored.token };
         localStorage.setItem('user', JSON.stringify(merged));

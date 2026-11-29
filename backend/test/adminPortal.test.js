@@ -70,10 +70,8 @@ describe('Merged Purple Admin Portal (backend/routes/adminPortal.js)', () => {
     });
 
     const User = {
-      findOne: jest.fn(async (query) => {
-        if (query && query.username === 'admin') return adminUserDoc;
-        return null;
-      }),
+      // A6: route đăng nhập gọi .select('+password') nên mock phải trả về query chain
+      findOne: jest.fn((query) => makeChain(query && query.username === 'admin' ? adminUserDoc : null)),
       countDocuments: jest.fn().mockResolvedValue(5),
       find: jest.fn(() => makeChain([]))
     };

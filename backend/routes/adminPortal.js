@@ -129,7 +129,7 @@ function createAdminPortalRouter({
       const username = String(req.body.username || '').trim();
       const password = String(req.body.password || '');
 
-      const user = await User.findOne({ username });
+      const user = await User.findOne({ username }).select('+password');
       const passwordOk = user ? await verifyPassword(password, user.password) : false;
 
       if (user && passwordOk && user.role === 'Admin') {

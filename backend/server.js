@@ -18,7 +18,7 @@ const User = require('./models/User');
 const SupportConversation = require('./models/SupportConversation');
 const Order = require('./models/Order');
 const { Product, Post } = require('./models/Product');
-const { protect, protectStrict, protectUserOrWallet, isSeller } = require('./middleware/auth');
+const { protect, protectStrict, protectUserOrWallet, optionalJwtAuth, optionalUserOrWallet, isSeller } = require('./middleware/auth');
 const walletService = require('./services/walletService');
 const { initSocket } = require('./socket');
 const Transaction = require('./models/Transaction');
@@ -36,6 +36,7 @@ const {
   orderSellerId,
   isEscrow,
   sanitizeUser,
+  publicUser,
   signUserToken,
   displayProductName,
   JWT_SECRET
@@ -50,7 +51,7 @@ const PaymentSession = require('./models/PaymentSession');
 const { processCheckout, settlePaymentSession } = require('./controllers/checkoutController');
 const { buildVnpayPaymentUrl: buildSignedVnpayPaymentUrl, formatVnpayDate, verifyVnpayChecksumStrict } = require('./utils/vnpay');
 const { isHash, verifyPassword, hashPassword } = require('./utils/password');
-const { mongoSanitizeMiddleware } = require('./middleware/validate');
+const { mongoSanitizeMiddleware, escapeRegex } = require('./middleware/validate');
 const trackRouter = require('./routes/track');
 const { trackServerEvent } = require('./analytics/track');
 const recommendationsRouter = require('./routes/recommendations');
@@ -328,7 +329,7 @@ app.post('/api/admin/login', async (req, res) => {
     const admin = await User.findOne({
       role: 'Admin',
       $or: [{ username }, { email: username.toLowerCase() }]
-    });
+    }).select('+password');
     const passwordOk = admin ? await verifyPassword(password, admin.password) : false;
     if (!admin || !passwordOk) {
       return res.status(401).json({ message: 'Sai tên đăng nhập hoặc mật khẩu!' });
@@ -872,19 +873,21 @@ app.post('/users/edit/:id', async (req, res) => {
 
 
 
-app.get('/api/users/search', async (req, res) => {
+// A6: tìm người dùng cần đăng nhập, escape regex, giới hạn 20 kết quả, không trả email
+app.get('/api/users/search', protectStrict, async (req, res) => {
   try {
-    const query = req.query.q;
-    const excludeId = req.query.exclude;
-    if (!query || query.trim() === '') return res.status(200).json([]);
+    const raw = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (!raw) return res.status(200).json([]);
+    const query = escapeRegex(raw.slice(0, 50));
+    const excludeId = mongoose.Types.ObjectId.isValid(req.query.exclude) ? req.query.exclude : req.user._id;
+    const limit = Math.min(20, Math.max(1, parseInt(req.query.limit, 10) || 20));
 
     const users = await User.find({
-      $and: [
-        { _id: { $ne: excludeId } },
-        { $or: [{ name: { $regex: query, $options: 'i' } }, { email: { $regex: query, $options: 'i' } }] }
-      ]
-    }).select('name email avatar');
-    res.status(200).json(users);
+      _id: { $ne: excludeId },
+      isDeleted: { $ne: true },
+      name: { $regex: query, $options: 'i' }
+    }).select('name avatar isSeller shopInfo').limit(limit);
+    res.status(200).json(users.map(publicUser));
   } catch (error) { res.status(500).json({ message: 'Lỗi server khi tìm kiếm' }); }
 });
 
@@ -895,7 +898,7 @@ app.put('/api/users/change-password/:id', async (req, res) => {
     const decoded = jwt.verify(bearer, JWT_SECRET);
     if (String(decoded.id || decoded._id) !== req.params.id) return res.status(403).json({ message: 'Không thể đổi mật khẩu người khác.' });
     const { oldPassword, newPassword } = req.body;
-    const user = await User.findById(req.params.id);
+    const user = await User.findById(req.params.id).select('+password');
     if (!user) return res.status(404).json({ message: 'Không tìm thấy người dùng' });
     if (!(await verifyPassword(oldPassword, user.password))) return res.status(400).json({ message: 'Mật khẩu hiện tại không đúng!' });
     user.password = await hashPassword(newPassword);
@@ -911,7 +914,7 @@ app.post('/api/users/forgot-password', async (req, res) => {
 app.post('/api/users/login', async (req, res) => {
   try {
     const { email, password, anonymousId } = req.body;
-    const user = await User.findOne({ email: String(email || '').trim().toLowerCase() });
+    const user = await User.findOne({ email: String(email || '').trim().toLowerCase() }).select('+password');
     if (!user || !(await verifyPassword(String(password || ''), user.password))) return res.status(401).json({ message: 'Sai email hoặc mật khẩu' });
     if (user.status === 'locked' || user.isBanned) {
       return res.status(403).json({ message: 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ ban quản trị để được hỗ trợ.' });
@@ -984,31 +987,10 @@ app.post('/api/users/register', async (req, res) => {
   } catch (error) { res.status(500).json({ message: 'Lỗi server khi đăng ký' }); }
 });
 
-app.get('/api/users/profile', async (req, res) => {
+// A6: hồ sơ của chính mình, chỉ xác định người dùng từ JWT (bỏ ?id= / header userid)
+app.get('/api/users/profile', protectStrict, async (req, res) => {
   try {
-    let userId = req.query.id || req.query.userId || req.headers['userid'];
-
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      try {
-        const jwt = require('jsonwebtoken');
-        const decoded = jwt.verify(token, JWT_SECRET);
-        if (decoded && (decoded.id || decoded._id)) {
-          userId = decoded.id || decoded._id;
-        }
-      } catch (tokenErr) { }
-    }
-
-    if (!userId) {
-      return res.status(401).json({ message: 'Vui lòng cung cấp User ID hoặc Token xác thực' });
-    }
-
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
-      return res.status(400).json({ message: 'User ID không hợp lệ' });
-    }
-
-    const user = await User.findById(userId).select('-password');
+    const user = await User.findById(req.user._id).select('+walletPin');
     if (!user) {
       return res.status(404).json({ message: 'Không tìm thấy người dùng trong hệ thống' });
     }
@@ -1312,7 +1294,7 @@ app.get('/api/users/public-profile/:userId', async (req, res) => {
       followingCount = await Follow.countDocuments({ follower: userId });
     } catch (err) { console.log("Lỗi đếm follow:", err.message); }
 
-    const posts = await Post.find({ author: userId }).sort({ createdAt: -1 });
+    const posts = await Post.find({ author: userId, status: { $ne: 'DELETED' } }).sort({ createdAt: -1 });
     const reviews = await Review.find({ seller: userId }).populate('buyer', 'name avatar');
     let avgRating = reviews.length > 0 ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1) : 5.0;
 
@@ -1324,7 +1306,8 @@ app.get('/api/users/public-profile/:userId', async (req, res) => {
     }
     const responseRate = conversationsReceived.length > 0 ? Math.round((repliedCount / conversationsReceived.length) * 100) : 100;
 
-    return res.status(200).json({ user, posts, reviews, followersCount, followingCount, avgRating, responseRate });
+    // A6: hồ sơ công khai chỉ trả thông tin công khai của người dùng
+    return res.status(200).json({ user: publicUser(user), posts, reviews, followersCount, followingCount, avgRating, responseRate });
   } catch (error) {
     console.error("Lỗi sập Profile:", error.message);
 
@@ -1373,7 +1356,14 @@ app.get('/api/users/follow-status', async (req, res) => {
   }
 });
 
-app.get('/api/notifications', async (req, res) => {
+// A6: thông báo admin chỉ cho admin (session portal hoặc JWT admin); thông báo cá nhân lấy user từ JWT
+const requireAdminForAdminScope = (req, res, next) => {
+  const { role, scope } = req.query;
+  if (scope === 'admin' || role === 'admin') return requireAdmin(req, res, next);
+  return next();
+};
+
+app.get('/api/notifications', requireAdminForAdminScope, optionalJwtAuth, async (req, res) => {
   try {
     const { role, scope, type, limit } = req.query;
 
@@ -1400,14 +1390,7 @@ app.get('/api/notifications', async (req, res) => {
       });
     }
 
-    let userId = req.headers['userid'] || req.query.userId;
-    if (!userId && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
-      try {
-        const decoded = jwt.verify(req.headers.authorization.split(' ')[1], JWT_SECRET);
-        userId = decoded.id || decoded._id;
-      } catch (e) {}
-    }
-
+    const userId = req.user?._id ? String(req.user._id) : null;
     if (!userId) {
       return res.json({ notifications: [], unreadCount: 0, unreadByType: {} });
     }
@@ -1504,27 +1487,27 @@ app.get('/api/notifications', async (req, res) => {
   }
 });
 
-app.put('/api/notifications/:id/read', async (req, res) => {
+app.put('/api/notifications/:id/read', protectStrict, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(400).json({ error: "ID thông báo không hợp lệ" });
     }
-    const updated = await Notification.findByIdAndUpdate(req.params.id, { isRead: true }, { new: true });
+    const me = req.user._id;
+    const updated = await Notification.findOneAndUpdate(
+      { _id: req.params.id, $or: [{ userId: me }, { user: me }, { shopId: me }] },
+      { $set: { isRead: true } },
+      { new: true }
+    );
+    if (!updated) return res.status(404).json({ error: "Không tìm thấy thông báo" });
     res.json({ success: true, notification: updated });
   } catch (error) {
     res.status(500).json({ error: "Lỗi cập nhật thông báo" });
   }
 });
 
-app.put('/api/notifications/read-all', async (req, res) => {
+app.put('/api/notifications/read-all', protectStrict, async (req, res) => {
   try {
-    let userId = req.headers['userid'] || req.body.userId || req.query.userId;
-    if (!userId && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
-      try {
-        const decoded = jwt.verify(req.headers.authorization.split(' ')[1], JWT_SECRET);
-        userId = decoded.id || decoded._id;
-      } catch (e) {}
-    }
+    const userId = String(req.user._id);
 
     if (!userId) {
       return res.status(400).json({ error: "Thiếu userId" });
@@ -1567,15 +1550,9 @@ app.put('/api/notifications/read-all', async (req, res) => {
   }
 });
 
-app.put('/api/notifications/read-by-type', async (req, res) => {
+app.put('/api/notifications/read-by-type', protectStrict, async (req, res) => {
   try {
-    let userId = req.headers['userid'] || req.body.userId || req.query.userId;
-    if (!userId && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
-      try {
-        const decoded = jwt.verify(req.headers.authorization.split(' ')[1], JWT_SECRET);
-        userId = decoded.id || decoded._id;
-      } catch (e) {}
-    }
+    const userId = String(req.user._id);
 
     const type = req.body.type || req.query.type;
     if (!userId || !type) {
@@ -1602,9 +1579,12 @@ app.put('/api/notifications/read-by-type', async (req, res) => {
 // ------------------------------------------
 
 
-app.get('/api/users/:userId/transactions', async (req, res) => {
+app.get('/api/users/:userId/transactions', protectUserOrWallet, async (req, res) => {
   try {
-    const trans = await Transaction.find({ user: req.params.userId }).sort({ createdAt: -1 });
+    if (String(req.user._id) !== String(req.params.userId) && req.user.role !== 'Admin') {
+      return res.status(403).json({ message: 'Bạn không thể xem lịch sử giao dịch của người khác' });
+    }
+    const trans = await Transaction.find({ user: req.params.userId }).sort({ createdAt: -1 }).limit(500);
     res.json(trans);
   } catch (error) { res.status(500).json({ message: 'Lỗi lấy lịch sử' }); }
 });
@@ -1728,11 +1708,15 @@ app.get('/api/users/:userId/follow-list', async (req, res) => {
   }
 });
 
-app.get('/api/users/:id', async (req, res) => {
+// A6: chính chủ / Admin -> hồ sơ đầy đủ (đã làm sạch); người khác -> hồ sơ công khai
+app.get('/api/users/:id', optionalUserOrWallet, async (req, res) => {
   try {
-    const user = await User.findById(req.params.id);
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ message: 'Không tìm thấy user' });
+    const isSelf = req.user && String(req.user._id) === String(req.params.id);
+    const isAdminViewer = req.user && req.user.role === 'Admin';
+    const user = await User.findById(req.params.id).select(isSelf || isAdminViewer ? '+walletPin' : '');
     if (!user) return res.status(404).json({ message: 'Không tìm thấy user' });
-    res.status(200).json(sanitizeUser(user));
+    res.status(200).json(isSelf || isAdminViewer ? sanitizeUser(user) : publicUser(user));
   } catch (err) { res.status(500).json({ message: 'Lỗi server' }); }
 });
 

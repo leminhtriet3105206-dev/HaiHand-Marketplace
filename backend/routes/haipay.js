@@ -95,7 +95,7 @@ router.post('/register', async (req, res) => {
     }
 
     // 2. Check if user already exists
-    let user = await User.findOne({ email: cleanEmail });
+    let user = await User.findOne({ email: cleanEmail }).select('+password');
 
     if (user) {
       // Enforce password verification for existing account to prevent unauthorized wallet hijacking
@@ -180,7 +180,7 @@ router.post('/login', async (req, res) => {
     const cleanIdentifier = identifier.trim().toLowerCase();
     const user = await User.findOne({
       $or: [{ email: cleanIdentifier }, { phone: cleanIdentifier }, { walletPhone: cleanIdentifier }]
-    });
+    }).select('+password');
 
     if (!user) {
       return res.status(404).json({ message: 'Tài khoản không tồn tại trong hệ thống' });

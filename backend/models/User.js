@@ -4,7 +4,7 @@ const { AddressBookSchema, AddressSnapshotSchema } = require('./schemas/Address'
 const userSchema = new mongoose.Schema({
     name: { type: String, required: true }, 
     email: { type: String, required: true, unique: true }, 
-    password: { type: String, required: true }, 
+    password: { type: String, required: true, select: false }, // A6: chỉ đọc khi .select('+password')
     phone: { type: String, default: '' }, 
     address: { type: String, default: '' }, // legacy free-text, kept in sync with default address
     addresses: { type: [AddressBookSchema], default: [] },
@@ -64,7 +64,7 @@ const userSchema = new mongoose.Schema({
     pendingBalance: { type: Number, default: 0 },
     isWalletActive: { type: Boolean, default: false },
     walletPhone: { type: String, default: '' },
-    walletPin: { type: String, default: '' },
+    walletPin: { type: String, default: '', select: false }, // A6: chỉ đọc khi .select('+walletPin')
     walletRegisteredAt: { type: Date },
     firebaseUid: { type: String, default: '', sparse: true },
     lastActive: { type: Date, default: Date.now },

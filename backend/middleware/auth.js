@@ -128,7 +128,8 @@ function isAdmin(req, res, next) {
  * - Chỉ đọc `Authorization: Bearer <token>` (hoặc `req.body.auth` nếu gửi qua sendBeacon/fallback).
  * - KHÔNG bao giờ đọc header `userid`, `req.body.userId` hoặc `req.query.userId`.
  */
-async function optionalJwtAuth(req, res, next) {
+function createOptionalJwt({ allowWalletToken = false } = {}) {
+  return async function optionalJwt(req, res, next) {
   try {
     const authHeader = req.headers.authorization;
     let rawToken = null;
@@ -143,7 +144,8 @@ async function optionalJwtAuth(req, res, next) {
     }
 
     const decoded = jwt.verify(rawToken, JWT_SECRET);
-    if (decoded.type === 'refresh' || isWalletToken(decoded)) return next();
+    if (decoded.type === 'refresh') return next();
+    if (!allowWalletToken && isWalletToken(decoded)) return next();
     const userId = decoded.id || decoded._id;
     if (!userId) return next();
 
@@ -156,6 +158,11 @@ async function optionalJwtAuth(req, res, next) {
     // Ignore invalid/expired token for optional auth
   }
   return next();
+  };
 }
 
-module.exports = { protect, protectStrict, protectUserOrWallet, isWalletToken, optionalJwtAuth, isSeller, isAdmin };
+const optionalJwtAuth = createOptionalJwt({ allowWalletToken: false });
+/** Như optionalJwtAuth nhưng chấp nhận cả token Ví HaiPay (trang ví đọc hồ sơ chính chủ). */
+const optionalUserOrWallet = createOptionalJwt({ allowWalletToken: true });
+
+module.exports = { protect, protectStrict, protectUserOrWallet, isWalletToken, optionalJwtAuth, optionalUserOrWallet, isSeller, isAdmin };

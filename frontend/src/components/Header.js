@@ -66,7 +66,9 @@ const Header = ({ keyword: propKeyword, setKeyword: propSetKeyword, onSearch, lo
     if (user?._id) {
       const fetchData = async () => {
         try {
-          const userRes = await axios.get(`${API_URL}/api/users/${user._id}`);
+          const userRes = user.token
+            ? await axiosClient.get('/api/users/profile').catch(() => ({ data: null }))
+            : { data: null };
           if (userRes.data) {
             const updated = { ...user, ...userRes.data, token: userRes.data.token || user.token };
             setUser(updated);

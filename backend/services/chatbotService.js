@@ -15,10 +15,14 @@ const configuredReturnScore = Number(process.env.IMAGE_SEARCH_RETURN_MIN_SCORE ?
 const IMAGE_SEARCH_RETURN_MIN_SCORE = Number.isFinite(configuredReturnScore)
   && configuredReturnScore >= 0 && configuredReturnScore <= 1 ? configuredReturnScore : 0.78;
 
+// C5: không treo request khi LM Studio chậm/không phản hồi
+const LLM_TIMEOUT_MS = 20000;
 const chatModel = new ChatOpenAI({
   model: CHAT_MODEL,
   temperature: 0,
   apiKey: 'lm-studio',
+  timeout: LLM_TIMEOUT_MS,
+  maxRetries: 1,
   configuration: { baseURL: LM_STUDIO_URL }
 });
 
@@ -169,15 +173,23 @@ Mô tả ảnh: ${imageDescription || 'Không có ảnh'}`);
   return parseJson(messageText(response.content), fallback);
 }
 
+const MAX_LOCATION_LENGTH = 60;
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function productFilter(filter) {
   const query = { status: { $in: ['active', 'APPROVED'] } };
   if (filter.minPrice || filter.maxPrice) {
     query.price = {};
-    if (filter.minPrice) query.price.$gte = Number(filter.minPrice);
-    if (filter.maxPrice) query.price.$lte = Number(filter.maxPrice);
+    if (filter.minPrice && Number.isFinite(Number(filter.minPrice))) query.price.$gte = Number(filter.minPrice);
+    if (filter.maxPrice && Number.isFinite(Number(filter.maxPrice))) query.price.$lte = Number(filter.maxPrice);
+    if (!Object.keys(query.price).length) delete query.price;
   }
-  if (filter.location && filter.location !== 'null') {
-    query.location = { $regex: String(filter.location), $options: 'i' };
+  // C5: location do LLM trả về -> escape ký tự regex và giới hạn độ dài (chống ReDoS / truy vấn lạ)
+  if (filter.location && filter.location !== 'null' && typeof filter.location === 'string') {
+    const location = filter.location.trim().slice(0, MAX_LOCATION_LENGTH);
+    if (location) query.location = { $regex: escapeRegex(location), $options: 'i' };
   }
   return query;
 }
@@ -501,5 +513,5 @@ async function processImageSearch(image, userMessage = '') {
   };
 }
 
-module.exports = { processChatbot, processImageSearch, imageVectorSearch, vectorSearch, filterRelevantProducts,
+module.exports = { processChatbot, processImageSearch, imageVectorSearch, vectorSearch, filterRelevantProducts, productFilter, chatModel,
   buildProductText, describeImage, refreshProductSearch, embeddings, EMBEDDING_MODEL };

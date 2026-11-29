@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import axiosClient from '../api/axiosClient';
 import FloatingAdminChat from './FloatingAdminChat';
 import { trackChatProductClick, getAnonymousId } from '../utils/tracker';
 
@@ -19,7 +19,6 @@ const FloatingAIChat = () => {
     const [loading, setLoading] = useState(false);
     const messagesEndRef = useRef(null);
 
-    const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
 
     const handleHumanHandoff = () => {
         let account;
@@ -55,17 +54,10 @@ const FloatingAIChat = () => {
                     content: m.text
                 }));
 
-            const userStored = (() => {
-                try {
-                    const u = localStorage.getItem('user');
-                    return u ? JSON.parse(u) : null;
-                } catch { return null; }
-            })();
-
-            const res = await axios.post(`${API_URL}/api/chatbot/ask`, {
+            // C5: gửi kèm JWT (axiosClient); server lấy user từ token, không nhận userId trong body
+            const res = await axiosClient.post('/api/chatbot/ask', {
                 message: messageToSend,
                 history: historyToSend,
-                userId: userStored?._id || null,
                 anonymousId: getAnonymousId()
             });
 

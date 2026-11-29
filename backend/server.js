@@ -2591,9 +2591,11 @@ app.post('/api/support/messages', supportCustomer, async (req, res) => {
 });
 const { processChatbot, processImageSearch } = require('./services/chatbotService');
 
-app.post('/api/chatbot/ask', async (req, res) => {
+app.post('/api/chatbot/ask', optionalJwtAuth, async (req, res) => {
   try {
-    const { message, history, image, userId, anonymousId } = req.body;
+    // C5: user lấy từ token (không tin userId trong body)
+    const { message, history, image, anonymousId } = req.body || {};
+    const userId = req.user ? String(req.user._id) : null;
     if (image) {
       return res.status(400).json({ error: 'Vui lòng dùng mục Tìm kiếm bằng hình ảnh trên header.', redirectTo: '/image-search' });
     }

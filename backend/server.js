@@ -58,7 +58,7 @@ const shippingRouter = require('./routes/shipping');
 const addressRouter = require('./routes/address');
 const PaymentSession = require('./models/PaymentSession');
 const { checkPrice, checkStock } = require('./utils/productInput');
-const { cancelOrder, transitionOrder, OrderError } = require('./services/orderService');
+const { cancelOrder, transitionOrder, refundEscrow, releaseEscrow, OrderError } = require('./services/orderService');
 const { feePercentFromSetting, orderSellerReceive, orderPlatformFee, orderCommissionRate, platformFeeExpr } = require('./utils/fees');
 const { processCheckout, settlePaymentSession } = require('./controllers/checkoutController');
 const { buildVnpayPaymentUrl: buildSignedVnpayPaymentUrl, formatVnpayDate, verifyVnpayChecksumStrict } = require('./utils/vnpay');
@@ -638,47 +638,31 @@ app.get('/api/admin/orders', requireAdminJWT, async (req, res) => {
 
 app.post('/api/admin/release-funds/:orderId', requireAdmin, async (req, res) => {
   try {
-    const order = await Order.findById(req.params.orderId);
-    if (!order) return res.status(404).json({ message: "Không tìm thấy đơn hàng" });
-
-
-    const current = canonicalStatus(order.status);
-    if (!['Completed', 'Delivered', 'Hoàn thành'].includes(current) && order.status !== 'Hoàn thành') {
-      return res.status(400).json({ message: "Chỉ giải ngân khi đơn hàng đã Delivered / Completed!" });
-    }
-
+    // B5: chỉ đơn Completed + cổng nguyên tử escrow -> released; trả snapshot sellerReceive đúng 1 lần
+    const { order, amount } = await releaseEscrow(req.params.orderId);
     const platformFee = orderPlatformFee(order);
-    const sellerReceive = orderSellerReceive(order);
     const feeRate = orderCommissionRate(order);
     const sellerRef = orderSellerId(order);
 
-    const seller = await User.findById(sellerRef);
-    if (!seller) return res.status(404).json({ message: 'Không tìm thấy Seller' });
-    seller.pendingBalance = Math.max(0, (seller.pendingBalance || 0) - sellerReceive);
-    seller.walletBalance = (seller.walletBalance || 0) + sellerReceive;
-    await seller.save();
+    try {
+      await Revenue.create({
+        orderId: order._id,
+        commissionAmount: platformFee,
+        description: `Thu chiết khấu ${feeRate}% từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()}`
+      });
+      await UserNotification.create({
+        user: sellerRef,
+        title: '💰 Tiền đã về ví HaiPay!',
+        message: `Tuyệt vời! Bạn vừa được giải ngân ${amount.toLocaleString('vi-VN')}đ từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()} (Đã trừ ${feeRate}% phí sàn).`,
+        link: '/haipay'
+      });
+    } catch (logErr) {
+      console.warn('Ghi doanh thu / thông báo giải ngân lỗi:', logErr.message);
+    }
 
-    const newRevenue = new Revenue({
-      orderId: order._id,
-      commissionAmount: platformFee,
-      description: `Thu chiết khấu ${feeRate}% từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()}`
-    });
-    await newRevenue.save();
-
-    order.status = 'Completed';
-    order.paymentStatus = 'released';
-    order.completedAt = order.completedAt || new Date();
-    await order.save();
-
-    await UserNotification.create({
-      user: sellerRef,
-      title: '💰 Tiền đã về ví HaiPay!',
-      message: `Tuyệt vời! Bạn vừa được giải ngân ${sellerReceive.toLocaleString('vi-VN')}đ từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()} (Đã trừ ${feeRate}% phí sàn).`,
-      link: '/haipay'
-    });
-
-    res.json({ message: "Giải ngân và bắn thông báo thành công!" });
+    res.json({ message: "Giải ngân và bắn thông báo thành công!", amount });
   } catch (error) {
+    if (error instanceof OrderError) return res.status(error.status).json({ message: error.message, code: error.code });
     console.error(error);
     res.status(500).json({ message: "Lỗi hệ thống khi giải ngân" });
   }
@@ -690,48 +674,45 @@ app.post('/api/admin/refund-order/:orderId', requireAdmin, async (req, res) => {
     const order = await Order.findById(req.params.orderId);
     if (!order) return res.status(404).json({ message: "Không tìm thấy đơn hàng" });
 
-
-    const current = canonicalStatus(order.status);
-    if (current !== 'Cancelled' && order.status !== 'Đã hủy (Chờ hoàn tiền)' && order.paymentStatus !== 'escrow') {
-      return res.status(400).json({ message: "Đơn hàng này không ở trạng thái chờ hoàn tiền!" });
+    // B5: chỉ hoàn khi tiền đang ở escrow; cổng nguyên tử escrow -> refunded (không dựa vào status 'Cancelled')
+    if (order.paymentStatus === 'unpaid') {
+      return res.status(400).json({ message: "Đơn hàng chưa được thanh toán, không có tiền để hoàn!" });
+    }
+    if (order.paymentStatus !== 'escrow') {
+      return res.status(409).json({ message: "Đơn hàng đã được hoàn tiền hoặc đã giải ngân cho người bán!" });
     }
 
-    const buyer = await User.findById(orderBuyerId(order));
-    if (buyer) {
-      buyer.walletBalance = (buyer.walletBalance || 0) + order.totalPrice;
-      await buyer.save();
+    let refunded = 0;
+    const current = canonicalStatus(order.status);
+    if (['Pending', 'Processing', 'Shipped'].includes(current)) {
+      // Đơn còn mở -> hủy đơn (hoàn tiền + trả kho) qua cancelOrder
+      const result = await cancelOrder(order._id, { by: { role: 'admin', userId: req.adminId }, reason: 'Admin hoàn tiền' });
+      refunded = result.refunded;
+    } else {
+      const result = await refundEscrow(order, { reason: 'Admin hoàn tiền' });
+      refunded = result.amount;
+    }
+    if (!refunded) {
+      return res.status(409).json({ message: "Đơn hàng đã được hoàn tiền hoặc đã giải ngân cho người bán!" });
+    }
 
-
-      await Transaction.create({
-        user: buyer._id,
-        type: 'Hoàn tiền',
-        amount: order.totalPrice,
-        status: 'Thành công',
-        description: `Hoàn tiền từ đơn hàng đã hủy #${order._id.toString().slice(-6).toUpperCase()}`
-      });
-
-
+    try {
       await UserNotification.create({
-        user: buyer._id,
+        user: orderBuyerId(order),
         title: '💸 Đã nhận được tiền hoàn!',
-        message: `Hệ thống đã hoàn lại ${order.totalPrice.toLocaleString('vi-VN')}đ vào ví HaiPay của bạn từ đơn hàng bị hủy #${order._id.toString().slice(-6).toUpperCase()}.`,
+        message: `Hệ thống đã hoàn lại ${refunded.toLocaleString('vi-VN')}đ vào ví HaiPay của bạn từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()}.`,
         link: '/haipay'
       });
-    }
-
-
-    order.status = 'Cancelled';
-    order.paymentStatus = 'refunded';
-    order.cancelledAt = order.cancelledAt || new Date();
-    await order.save();
+    } catch (e) { /* bỏ qua */ }
 
     trackServerEvent('order_cancelled', {
       userId: order.buyerId || order.buyer,
       props: { orderId: order._id, by: 'admin' }
     });
 
-    res.json({ message: "✅ Hoàn tiền thành công và đã cộng vào ví HaiPay của người mua!" });
+    res.json({ message: "✅ Hoàn tiền thành công và đã cộng vào ví HaiPay của người mua!", amount: refunded });
   } catch (error) {
+    if (error instanceof OrderError) return res.status(error.status).json({ message: error.message, code: error.code });
     console.error("Lỗi hoàn tiền:", error);
     res.status(500).json({ message: "Lỗi hệ thống khi hoàn tiền" });
   }

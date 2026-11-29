@@ -181,6 +181,44 @@ async function refundEscrow(order, { reason } = {}) {
   return { amount, order: gated };
 }
 
+/**
+ * B5: giải ngân đơn đã Completed. Cổng nguyên tử escrow -> released (chỉ khi status Completed),
+ * rồi chuyển snapshot sellerReceive từ pendingBalance sang walletBalance của người bán, đúng 1 lần.
+ */
+async function releaseEscrow(orderId) {
+  const order = await loadOrder(orderId);
+  if (order.paymentMethod === 'COD') {
+    throw new OrderError(400, 'Đơn COD: người bán đã thu tiền mặt trực tiếp, không giải ngân từ ví sàn', 'COD_NOT_RELEASABLE');
+  }
+  if (canonicalStatus(order.status) !== 'Completed') {
+    throw new OrderError(400, 'Chỉ giải ngân khi đơn hàng đã Hoàn thành (người mua đã xác nhận nhận hàng)!', 'NOT_COMPLETED');
+  }
+  const released = await Order.findOneAndUpdate(
+    { _id: order._id, paymentStatus: 'escrow', status: { $in: statusesFor('Completed') } },
+    { $set: { paymentStatus: 'released', releasedAt: new Date() } },
+    { new: true }
+  );
+  if (!released) throw new OrderError(409, 'Đơn hàng đã được giải ngân hoặc không còn giữ tiền (escrow)', 'ALREADY_PROCESSED');
+
+  const sellerId = orderSellerId(released);
+  const amount = orderSellerReceive(released);
+  await decreasePendingBalance(sellerId, amount);
+  await User.updateOne({ _id: sellerId }, { $inc: { walletBalance: amount } });
+  try {
+    await Transaction.create({
+      user: sellerId,
+      type: 'Giải ngân',
+      amount,
+      status: 'Thành công',
+      txnRef: `RELEASE-${released._id}`,
+      description: `Giải ngân đơn hàng #${shortId(released)} (đã trừ phí sàn)`
+    });
+  } catch (e) {
+    console.warn('[orderService] ghi Transaction giải ngân lỗi:', e.message);
+  }
+  return { order: released, amount };
+}
+
 /** Trả kho chỉ khi đơn đã trừ kho (cổng stockDeducted true -> false). */
 async function restoreStock(order) {
   const gated = await Order.findOneAndUpdate(
@@ -254,5 +292,6 @@ module.exports = {
   transitionOrder,
   cancelOrder,
   refundEscrow,
+  releaseEscrow,
   decreasePendingBalance
 };

@@ -674,9 +674,18 @@ function createAdminPortalRouter({
     }
   });
 
+  // B8: admin duyệt -> bỏ cờ ẩn, mở bán (hết hàng nếu tồn kho 0); admin ẩn -> adminHidden
+  const approveProduct = async (id) => {
+    const current = await Post.findById(id);
+    if (!current) return null;
+    const stock = Number(current.stockQuantity ?? current.quantity ?? 0);
+    return Post.findByIdAndUpdate(id, { $set: { status: stock > 0 ? 'active' : 'out_of_stock', adminHidden: false, sellerHidden: false } }, { new: true });
+  };
+  const hideProduct = (id) => Post.findByIdAndUpdate(id, { $set: { status: 'inactive', adminHidden: true } }, { new: true });
+
   router.post('/api/admin/posts/approve/:id', checkLogin, async (req, res) => {
     try {
-      const post = await Post.findByIdAndUpdate(req.params.id, { status: 'active' }, { new: true });
+      const post = await approveProduct(req.params.id);
       if (!post) return res.status(404).json({ success: false, message: 'Không tìm thấy tin đăng' });
       res.json({ success: true, status: post.status });
     } catch (err) {
@@ -686,7 +695,7 @@ function createAdminPortalRouter({
 
   router.post('/api/admin/posts/hide/:id', checkLogin, async (req, res) => {
     try {
-      const post = await Post.findByIdAndUpdate(req.params.id, { status: 'inactive' }, { new: true });
+      const post = await hideProduct(req.params.id);
       if (!post) return res.status(404).json({ success: false, message: 'Không tìm thấy tin đăng' });
       res.json({ success: true, status: post.status });
     } catch (err) {
@@ -696,28 +705,28 @@ function createAdminPortalRouter({
 
   router.get('/post/approve/:id', checkLogin, async (req, res) => {
     try {
-      await Post.findByIdAndUpdate(req.params.id, { status: 'active' });
+      await approveProduct(req.params.id);
     } catch (err) { }
     res.redirect('/posts');
   });
 
   router.get('/posts/approve/:id', checkLogin, async (req, res) => {
     try {
-      await Post.findByIdAndUpdate(req.params.id, { status: 'active' });
+      await approveProduct(req.params.id);
     } catch (err) { }
     res.redirect('/posts');
   });
 
   router.get('/post/delete/:id', checkLogin, async (req, res) => {
     try {
-      await Post.findByIdAndUpdate(req.params.id, { status: 'inactive' });
+      await hideProduct(req.params.id);
     } catch (err) { }
     res.redirect('/posts');
   });
 
   router.get('/posts/delete/:id', checkLogin, async (req, res) => {
     try {
-      await Post.findByIdAndUpdate(req.params.id, { status: 'inactive' });
+      await hideProduct(req.params.id);
     } catch (err) { }
     res.redirect('/posts');
   });

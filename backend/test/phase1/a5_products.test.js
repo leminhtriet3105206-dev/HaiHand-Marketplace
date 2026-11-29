@@ -42,7 +42,8 @@ describe('A5 – PUT/DELETE /api/posts/:id', () => {
       .send({ title: 'Áo mới', price: 120000, status: 'APPROVED', sellerId: stranger._id, author: stranger._id });
     expect(res.status).toBe(200);
     const raw = fakes.Post.raw(post._id);
-    expect(raw).toMatchObject({ title: 'Áo mới', price: 120000, status: 'active' });
+    // B8: status do server tính (tắt tự duyệt + sửa nội dung -> chờ duyệt lại), không lấy từ client
+    expect(raw).toMatchObject({ title: 'Áo mới', price: 120000, status: 'pending' });
     expect(String(raw.sellerId)).toBe(String(seller._id));
     expect(String(raw.author)).toBe(String(seller._id));
   });

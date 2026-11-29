@@ -16,6 +16,7 @@ const { pickAddressFields, formatAddress, isCompleteAddress } = require('../mode
 const { trackServerEvent } = require('../analytics/track');
 const { feePercentFromSetting, orderSellerReceive } = require('../utils/fees');
 const { checkPrice, checkStock } = require('../utils/productInput');
+const { contentChanged, isAutoApproveOn, statusAfterSellerEdit, sellerVisibility } = require('../utils/productModeration');
 const { cancelOrder, transitionOrder, OrderError, ORDER_TRANSITIONS } = require('../services/orderService');
 
 module.exports = function createSellerRouter({ upload, sendNotification, sendAdminNotification, io }) {
@@ -334,7 +335,8 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
         author: req.user._id,
         variants: parseVariants(variants),
         details: parsedDetails,
-        status: postStatus
+        status: postStatus,
+        sellerHidden: postStatus === 'inactive'
       });
       await product.save();
 
@@ -404,7 +406,9 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
         req.body.quantity = stockCheck.value;
       }
 
-      const fields = ['name', 'title', 'sku', 'price', 'originalPrice', 'stockQuantity', 'quantity', 'category', 'location', 'description', 'condition', 'status'];
+      // B8: người bán không được ghi 'status' trực tiếp
+      const changedContent = contentChanged(req.body, req.files);
+      const fields = ['name', 'title', 'sku', 'price', 'originalPrice', 'stockQuantity', 'quantity', 'category', 'location', 'description', 'condition'];
       fields.forEach((key) => {
         if (req.body[key] !== undefined) product[key] = req.body[key];
       });
@@ -421,10 +425,18 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       if (req.files && req.files.length > 0) {
         product.images = req.files.map((file) => file.path || file.filename);
       }
-      if (Number(product.stockQuantity) <= 0) product.status = 'out_of_stock';
+      // B8: sửa nội dung sản phẩm đã duyệt khi tắt tự duyệt -> chờ duyệt lại; nhập hàng -> mở bán lại
+      const autoApprove = await isAutoApproveOn();
+      const next = statusAfterSellerEdit(product, { changedContent, stock: product.stockQuantity, autoApprove });
+      const wasPending = product.status === 'pending';
+      product.status = next.status;
+      product.sellerHidden = next.sellerHidden;
       await product.save();
       await refreshProductSearch(product, Boolean(req.files?.length));
-      res.json({ message: 'Đã cập nhật sản phẩm', product });
+      if (next.status === 'pending' && !wasPending && typeof sendAdminNotification === 'function') {
+        try { await sendAdminNotification('Tin đăng cần duyệt lại', 'Một sản phẩm đã duyệt vừa được người bán sửa nội dung.', '/posts', 'PRODUCT'); } catch (e) { /* bỏ qua */ }
+      }
+      res.json({ message: next.status === 'pending' && !wasPending ? 'Đã cập nhật, sản phẩm chờ Admin duyệt lại' : 'Đã cập nhật sản phẩm', product });
     } catch (error) {
       res.status(500).json({ message: 'Lỗi cập nhật sản phẩm' });
     }
@@ -437,11 +449,38 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       if (productOwnerId(product) !== req.user._id.toString()) {
         return res.status(403).json({ message: 'Không phải sản phẩm của Shop bạn' });
       }
-      product.status = 'inactive';
+      // B8: "xóa" của người bán = tạm ẩn, chỉ áp cho sản phẩm đã duyệt
+      const next = sellerVisibility(product, false);
+      if (next.error) return res.status(400).json({ message: next.error });
+      product.status = next.status;
+      product.sellerHidden = next.sellerHidden;
       await product.save();
       res.json({ message: 'Đã ẩn sản phẩm', product });
     } catch (error) {
       res.status(500).json({ message: 'Lỗi xóa sản phẩm' });
+    }
+  });
+
+  /**
+   * B8: PATCH /api/seller/products/:id/visibility { visible: true|false }
+   * Ẩn / mở bán lại sản phẩm đã duyệt (không áp cho sản phẩm chờ duyệt hoặc bị Admin ẩn).
+   */
+  router.patch('/api/seller/products/:id/visibility', protect, isSeller, async (req, res) => {
+    try {
+      const product = await Post.findById(req.params.id);
+      if (!product) return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
+      if (productOwnerId(product) !== req.user._id.toString()) {
+        return res.status(403).json({ message: 'Không phải sản phẩm của Shop bạn' });
+      }
+      const visible = req.body && (req.body.visible === true || req.body.visible === 'true');
+      const next = sellerVisibility(product, visible);
+      if (next.error) return res.status(400).json({ message: next.error });
+      product.status = next.status;
+      product.sellerHidden = next.sellerHidden;
+      await product.save();
+      res.json({ message: visible ? 'Đã mở bán lại sản phẩm' : 'Đã ẩn sản phẩm', product });
+    } catch (error) {
+      res.status(500).json({ message: 'Lỗi cập nhật hiển thị sản phẩm' });
     }
   });
 

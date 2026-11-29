@@ -35,6 +35,9 @@ const productSchema = new mongoose.Schema({
   imageEmbeddingImages: { type: [String], default: undefined, select: false },
   imageEmbeddingModel: { type: String, default: '', select: false },
   deletedAt: { type: Date },
+  // B8: ẩn bởi admin (người bán không tự mở lại được) / ẩn bởi người bán
+  adminHidden: { type: Boolean, default: false },
+  sellerHidden: { type: Boolean, default: false },
   deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   status: {
     type: String,

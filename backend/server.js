@@ -58,6 +58,7 @@ const shippingRouter = require('./routes/shipping');
 const addressRouter = require('./routes/address');
 const PaymentSession = require('./models/PaymentSession');
 const { checkPrice, checkStock } = require('./utils/productInput');
+const { contentChanged, isAutoApproveOn, statusAfterSellerEdit } = require('./utils/productModeration');
 const { cancelOrder, transitionOrder, refundEscrow, releaseEscrow, OrderError } = require('./services/orderService');
 const { feePercentFromSetting, orderSellerReceive, orderPlatformFee, orderCommissionRate, platformFeeExpr } = require('./utils/fees');
 const { processCheckout, settlePaymentSession } = require('./controllers/checkoutController');
@@ -1249,6 +1250,15 @@ app.put('/api/posts/:id', protectStrict, loadManageableProduct, upload.array('im
       updateData.images = req.files.map(file => file.path || file.filename);
     }
 
+    // B8: trạng thái tính lại phía server (sửa nội dung khi tắt tự duyệt -> chờ duyệt lại; nhập hàng -> mở bán lại)
+    const current = await Post.findById(req.product._id);
+    const nextState = statusAfterSellerEdit(current || req.product, {
+      changedContent: contentChanged(updateData, req.files),
+      stock: updateData.stockQuantity,
+      autoApprove: await isAutoApproveOn()
+    });
+    updateData.status = nextState.status;
+    updateData.sellerHidden = nextState.sellerHidden;
     const updatedPost = await Post.findByIdAndUpdate(req.product._id, { $set: updateData }, { new: true });
     if (updatedPost) await refreshProductSearch(updatedPost, Boolean(req.files?.length));
     res.status(200).json(updatedPost);

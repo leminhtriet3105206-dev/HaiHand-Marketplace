@@ -21,6 +21,8 @@ const postSchema = new mongoose.Schema({
     enum: ['active', 'inactive', 'pending', 'out_of_stock', 'sold', 'deleted', 'PENDING', 'APPROVED', 'SOLD', 'DELETED', 'Pending'],
     default: 'active'
   },
+  adminHidden: { type: Boolean, default: false }, // B8
+  sellerHidden: { type: Boolean, default: false }, // B8
   author: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   sellerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   date: { type: Date, default: Date.now },

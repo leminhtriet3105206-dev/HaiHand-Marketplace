@@ -53,6 +53,17 @@ const SellerProducts = () => {
         }
     };
 
+    // B8: mở bán lại sản phẩm người bán đã tự ẩn
+    const handleShowProduct = async (product) => {
+        try {
+            await axiosClient.patch(`/api/seller/products/${product._id}/visibility`, { visible: true });
+            toast.success('Đã mở bán lại sản phẩm!');
+            fetchProducts();
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Lỗi khi thao tác sản phẩm');
+        }
+    };
+
     // Sử dụng helper getImageUrl dùng chung (không dùng via.placeholder.com)
 
     const filteredProducts = products.filter((p) => {
@@ -231,7 +242,7 @@ const SellerProducts = () => {
                                                     </span>
                                                 ) : isInactive ? (
                                                     <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
-                                                        Đã ẩn
+                                                        {p.adminHidden ? 'Admin đã ẩn' : 'Đã ẩn'}
                                                     </span>
                                                 ) : isOut ? (
                                                     <span className="text-xs font-bold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-full">
@@ -254,6 +265,15 @@ const SellerProducts = () => {
                                                     >
                                                         <i className="fas fa-edit"></i>
                                                     </Link>
+                                                    {isInactive && !p.adminHidden && (
+                                                        <button
+                                                            onClick={() => handleShowProduct(p)}
+                                                            className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                                                            title="Mở bán lại"
+                                                        >
+                                                            <i className="fas fa-eye"></i>
+                                                        </button>
+                                                    )}
                                                     <button
                                                         onClick={() => handleDeleteProduct(p)}
                                                         className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"

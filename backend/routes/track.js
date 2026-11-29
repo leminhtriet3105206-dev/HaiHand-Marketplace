@@ -49,6 +49,19 @@ setInterval(() => {
   }
 }, 5 * 60 * 1000).unref();
 
+// C7: 'purchase' chỉ do server ghi (recordServerEvent), client không được gửi
+const CLIENT_EVENT_TYPES = ALLOWED_EVENT_TYPES.filter((t) => t !== 'purchase');
+// C7: so khớp không phân biệt hoa/thường (SENSITIVE_FIELDS có 'fullName', 'cardNumber')
+const SENSITIVE_KEYS = SENSITIVE_FIELDS.map((f) => String(f).toLowerCase());
+
+/** C7: che email / số điện thoại / chuỗi số dài trong query tìm kiếm. */
+function maskQueryPII(value) {
+  return String(value || '')
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
+    .replace(/(?:\+?84|0)(?:[\s.-]?\d){8,10}/g, '[phone]')
+    .replace(/\d{9,}/g, '[number]');
+}
+
 // Bot & Crawler Detection Pattern
 const BOT_REGEX = /(bot|crawl|spider|slurp|facebookexternalhit|whatsapp|headless|postman|curl|wget|python-requests)/i;
 
@@ -61,7 +74,8 @@ function sanitizeMeta(metaObj) {
   }
   const clean = {};
   for (const [k, v] of Object.entries(metaObj)) {
-    if (SENSITIVE_FIELDS.includes(k.toLowerCase())) continue;
+    const key = k.toLowerCase();
+    if (SENSITIVE_KEYS.some((f) => key.includes(f))) continue;
     // Only accept primitive safe types
     if (typeof v === 'string') clean[k] = v.slice(0, 200);
     else if (typeof v === 'number' || typeof v === 'boolean') clean[k] = v;
@@ -272,7 +286,7 @@ router.post(
 
       // Validate event type
       const type = String(item.type || '').trim();
-      if (!ALLOWED_EVENT_TYPES.includes(type)) continue;
+      if (!CLIENT_EVENT_TYPES.includes(type)) continue;
 
       // Extract & validate anonymousId
       const anonId = String(item.anonymousId || req.anonymousId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
@@ -304,7 +318,7 @@ router.post(
 
       const source = ALLOWED_SOURCES.includes(item.source) ? item.source : 'other';
       const sessionId = typeof item.sessionId === 'string' ? item.sessionId.trim().slice(0, 64) : '';
-      const query = typeof item.query === 'string' ? item.query.trim().slice(0, 200) : '';
+      const query = typeof item.query === 'string' ? maskQueryPII(item.query.trim()).slice(0, 200) : '';
 
       validEventsToSave.push({
         userId: req.userId ? new mongoose.Types.ObjectId(req.userId) : null,

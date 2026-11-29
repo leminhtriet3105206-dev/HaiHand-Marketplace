@@ -1,4 +1,5 @@
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -48,15 +49,23 @@ def _extract_db_from_uri(uri: str) -> Optional[str]:
         return None
 
 
+def docker_host_uri(uri: str) -> str:
+    """C7: trong docker-compose, đổi localhost/127.0.0.1 trong URI Mongo sang ANALYTICS_DOCKER_MONGO_HOST."""
+    host = (os.getenv("ANALYTICS_DOCKER_MONGO_HOST") or "").strip()
+    if not host or not uri:
+        return uri
+    return re.sub(r"(mongodb://(?:[^@/]+@)?)(localhost|127\.0\.0\.1)(?=[:/,]|$)", lambda m: m.group(1) + host, uri)
+
+
 def load_config() -> AnalyticsConfig:
     _load_env_files()
-    read_uri = (
+    read_uri = docker_host_uri(
         os.getenv("ANALYTICS_MONGO_URI")
         or os.getenv("MONGO_URI")
         or os.getenv("MONGODB_URI")
         or "mongodb://localhost:27017/haihand"
     )
-    write_uri = os.getenv("ANALYTICS_WRITE_MONGO_URI") or read_uri
+    write_uri = docker_host_uri(os.getenv("ANALYTICS_WRITE_MONGO_URI") or "") or read_uri
     db_name = (
         os.getenv("DB_NAME")
         or _extract_db_from_uri(read_uri)

@@ -121,6 +121,11 @@ async function refundLatePayment(orderId, session) {
 /**
  * Helper to settle payment for a paymentSession (called by VNPAY verify/IPN or HaiPay)
  */
+/** C7: id analytics từ header client (chỉ ký tự an toàn, tối đa 64). */
+function analyticsIdFromHeader(value) {
+  return typeof value === 'string' ? value.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : '';
+}
+
 async function settlePaymentSession(parentOrderId, { gatewayPayload = {}, paymentMethod } = {}) {
   // Atomic state transition: Only transition if status is not already paid
   let session = await PaymentSession.findOneAndUpdate(
@@ -165,6 +170,8 @@ async function settlePaymentSession(parentOrderId, { gatewayPayload = {}, paymen
     Promise.resolve(
       trackServerEvent('payment_success', {
         userId: order.buyerId || order.buyer,
+        sessionId: session.analyticsSessionId || '',
+        anonymousId: session.analyticsAnonymousId || '',
         props: {
           orderId: order._id,
           method: paymentMethod || session.paymentMethod || 'VNPAY'
@@ -515,7 +522,9 @@ async function processCheckout(req, res) {
       shippingTotal: totalShippingFee,
       amount: finalAmount,
       method: paymentMethod,
-      status: 'pending' // B1: kể cả HAIPAY, để settlePaymentSession chạy đúng 1 lần
+      status: 'pending', // B1: kể cả HAIPAY, để settlePaymentSession chạy đúng 1 lần
+      analyticsSessionId: analyticsIdFromHeader(req.headers['x-hh-sid']),
+      analyticsAnonymousId: analyticsIdFromHeader(req.headers['x-hh-aid'])
     });
     await paymentSession.save();
 

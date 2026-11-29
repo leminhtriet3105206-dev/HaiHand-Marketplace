@@ -85,10 +85,17 @@ services:
       - analytics
     restart: unless-stopped
     env_file:
+      - path: ./backend/.env
+        required: false
       - path: ./analytics/.env
         required: false
     environment:
       TZ: Asia/Ho_Chi_Minh
+      # C7: trong container, "localhost" của MONGO_URI được đổi sang host này (Mongo chạy trên máy host
+      # hoặc tên service Mongo trong mạng compose). Xem analytics/README.md.
+      ANALYTICS_DOCKER_MONGO_HOST: ${ANALYTICS_DOCKER_MONGO_HOST:-host.docker.internal}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - haihand-network
 

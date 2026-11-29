@@ -5,6 +5,7 @@
  */
 
 import axiosClient from '../api/axiosClient';
+import { isTrackingAllowed } from '../analytics/tracker';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
 const TRACK_ENDPOINT = `${API_URL}/api/track`;
@@ -175,6 +176,35 @@ export function setTrackingOptOut(optOut) {
   }
 }
 
+/**
+ * C7: tracker cũ chỉ chạy khi tracker mới cho phép (đã đồng ý, không bật Do Not Track).
+ */
+function canTrack() {
+  try {
+    return !isTrackingOptedOut() && isTrackingAllowed();
+  } catch {
+    return false;
+  }
+}
+
+/** C7: che email / số điện thoại / chuỗi số dài trong từ khóa tìm kiếm trước khi gửi. */
+export function maskQueryPII(value) {
+  return String(value || '')
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
+    .replace(/(?:\+?84|0)(?:[\s.-]?\d){8,10}/g, '[phone]')
+    .replace(/\d{9,}/g, '[number]')
+    .slice(0, 200);
+}
+
+function getStoredToken() {
+  try {
+    const stored = JSON.parse(localStorage.getItem('user') || 'null');
+    return stored && typeof stored.token === 'string' ? stored.token : '';
+  } catch {
+    return '';
+  }
+}
+
 // In-memory queue for batching events
 let eventQueue = [];
 let batchTimer = null;
@@ -183,15 +213,27 @@ let batchTimer = null;
  * Flush queued events to server via sendBeacon or keepalive fetch
  */
 export function flushEvents() {
-  if (isTrackingOptedOut() || eventQueue.length === 0) {
+  if (!canTrack() || eventQueue.length === 0) {
     eventQueue = [];
     return;
   }
 
   const batch = eventQueue.splice(0, 20);
   const payload = JSON.stringify({ events: batch });
+  const token = getStoredToken();
 
   try {
+    // C7: đã đăng nhập -> fetch keepalive kèm Bearer token (sendBeacon không gắn được header)
+    if (token && typeof fetch === 'function') {
+      fetch(TRACK_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: payload,
+        keepalive: true
+      }).catch(() => {});
+      return;
+    }
+
     // 1. Prefer navigator.sendBeacon with Blob for non-blocking transport
     if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
       const blob = new Blob([payload], { type: 'application/json' });
@@ -253,7 +295,7 @@ export function trackEvent({
   meta = {}
 }) {
   try {
-    if (isTrackingOptedOut()) return;
+    if (!canTrack()) return;
 
     const anonId = getAnonymousId();
     const sessId = getSessionId();
@@ -265,7 +307,7 @@ export function trackEvent({
       productId: productId ? String(productId) : null,
       category: category ? String(category) : '',
       price: typeof price === 'number' && !isNaN(price) ? price : null,
-      query: query ? String(query).slice(0, 200) : '',
+      query: query ? maskQueryPII(query) : '',
       source: source || 'other',
       meta: meta && typeof meta === 'object' ? meta : {}
     };

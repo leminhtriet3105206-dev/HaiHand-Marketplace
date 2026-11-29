@@ -73,7 +73,8 @@ def generate_synthetic_events(
     """
     rng = random.Random(seed)
 
-    users = list(read_db["users"].find({"role": {"$ne": "Admin"}}, {"_id": 1}).limit(200))
+    # C7: chỉ dùng khách giả (ObjectId mới), không gắn số liệu mô phỏng vào tài khoản khách thật
+    users = []
     posts = list(
         read_db["posts"].find(
             {"status": {"$in": ["active", "APPROVED"]}},

@@ -17,6 +17,25 @@ python -m analytics.run --job all --since 60d --include-synthetic --seed-rfm-fro
 python -m analytics.seed_demo --purge-synthetic
 ```
 
+## 1b. Chạy bằng docker-compose (C7)
+
+```bash
+docker compose --profile analytics up -d analytics
+```
+
+- Container đọc `MONGO_URI` từ `backend/.env` (rồi `analytics/.env` nếu có, ghi đè). Nếu URI trỏ tới
+  `localhost`/`127.0.0.1`, pipeline tự đổi sang `ANALYTICS_DOCKER_MONGO_HOST` (mặc định `host.docker.internal`,
+  tức Mongo chạy trên máy host). Nếu Mongo là một service trong mạng compose, đặt
+  `ANALYTICS_DOCKER_MONGO_HOST=<tên service>`; nếu dùng Atlas (`mongodb+srv://`) thì URI giữ nguyên.
+- Lịch chạy mỗi giờ: job theo ngày (`daily_metrics,funnel,search_insights`) dùng `--since 2d`; job theo cửa sổ
+  (`rfm_segments,cohorts,product_performance,heatmap,related_products`) dùng `--since 90d`. Dù gọi với `--since`
+  ngắn hơn, job cửa sổ vẫn tự đọc tối thiểu 90 ngày.
+- Collection dạng ảnh chụp (`analytics_segments`, `analytics_cluster_profiles`, `analytics_cohorts`,
+  `analytics_products_summary`, `analytics_heatmap`, `analytics_related_products`) được thay thế toàn bộ mỗi lần chạy.
+- Thiết bị / nguồn được gán cho cả phiên theo sự kiện client đầu tiên; nguồn chuẩn hóa về
+  `direct | google | facebook | zalo | other`.
+- `seed_demo` chỉ tạo khách giả (ObjectId mới), không gắn dữ liệu mô phỏng vào tài khoản thật.
+
 ## 2. Chạy kiểm thử (`pytest`)
 
 ```bash

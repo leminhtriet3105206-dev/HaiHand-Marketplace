@@ -19,7 +19,10 @@ const paymentSessionSchema = new mongoose.Schema({
   method: { type: String, enum: ['VNPAY', 'HAIPAY', 'COD'], required: true },
   status: { type: String, enum: ['pending', 'paid', 'failed'], default: 'pending' },
   paidAt: { type: Date },
-  gatewayPayload: { type: mongoose.Schema.Types.Mixed }
+  gatewayPayload: { type: mongoose.Schema.Types.Mixed },
+  // C7: id phiên analytics lúc đặt hàng -> gắn vào sự kiện payment_success (VNPAY về sau, không có header)
+  analyticsSessionId: { type: String, default: '' },
+  analyticsAnonymousId: { type: String, default: '' }
 }, { timestamps: true });
 
 module.exports = mongoose.models.PaymentSession || mongoose.model('PaymentSession', paymentSessionSchema);

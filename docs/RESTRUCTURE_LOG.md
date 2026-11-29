@@ -1,0 +1,51 @@
+# RESTRUCTURE_LOG
+
+Nhật ký sắp xếp lại cấu trúc theo `RESTRUCTURE.md`. Nhánh: `refactor/restructure` (tạo từ trạng thái sau FIX_MAIN_2911 phase 1–3).
+Bản tải lên không có `.git`, nên mỗi bước được giao dưới dạng patch (`git am`) cùng lệnh git cần chạy tay nếu patch không làm được.
+
+## R0 – Chuẩn bị (2026-11-29)
+
+### Việc đã làm
+
+| Việc | File | Ghi chú |
+|---|---|---|
+| Tách app khỏi server | `backend/server.js` → `backend/app.js` (git ghi là copy/rename), `backend/server.js` viết lại | `app.js` giữ nguyên nội dung cũ của `server.js`, chỉ bỏ khối `DB_URL` + `connectDB()` (dời sang `server.js`) và `listen`. `app.js` export `{ app, server, io }`; `io` vẫn gắn vào cùng `http.Server` tạo trong `app.js`. |
+| `server.js` mới | `backend/server.js` (42 dòng) | Chỉ `require('./app')`, `connectDB()`, `listen` khi chạy trực tiếp (`require.main === module`, như cũ), export lại `{ app, server, io }` để code/test cũ `require('../server')` vẫn chạy. |
+| Test A8 | `backend/test/phase1/a8_secrets.test.js` | Quét thêm `app.js` (nơi giờ chứa code cũ của `server.js`) để test không bị yếu đi. |
+| Script route | `backend/scripts/dev/dump-routes.js` (mới) | Nạp `app.js`, không kết nối DB, không listen. In `METHOD PATH [middleware]`, kể cả router con; `USE`/`ROUTER` cho middleware và router mount. Mặc định in đã sắp xếp; `--ordered` in theo thứ tự mount (dùng cho R5). `--app ./server.js` để nạp file khác. |
+| Mốc route | `docs/routes.before.txt`, `docs/routes.before.ordered.txt` | 218 dòng mỗi file. |
+
+Không dời hay xóa file nào khác. Không đổi URL, cổng, biến môi trường, collection.
+
+### Kiểm tra bất biến của bước tách
+
+- Chạy `dump-routes.js --app ./server.js` trên mã **trước khi tách** và `dump-routes.js` (nạp `app.js`) **sau khi tách**: cả bản sắp xếp lẫn bản theo thứ tự mount **giống hệt** (`diff` rỗng).
+- Không còn route trùng METHOD + PATH nào bị che (đã kiểm tra trên bản `--ordered`). Các route trùng ở `server.js` mà RESTRUCTURE.md nhắc (khoảng dòng 273, 746, 756, 780, 791) đã được bỏ trong FIX_MAIN_2911 C8, nên R5 không còn gì phải xóa ở mục này.
+- Khác biệt hành vi duy nhất: `connectDB()` giờ được gọi sau khi app mount xong route (trước đây gọi giữa file). Kết nối vốn bất đồng bộ và `listen` vẫn chạy sau cùng, nên không ảnh hưởng request.
+
+### Mốc ban đầu (sau R0)
+
+Môi trường: Node 22.23, Python 3.13, không có MongoDB và không có `.env` (bản tải lên không kèm `.env`).
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `cd backend && npm test` – phần Jest | 42/42 suite, **242/242 test pass**. Nhưng Jest **thoát mã 1** vì "Jest did not exit one second after the test run" và log "Cannot log after tests are done" (từ `routes/track.js` → `behaviorAnalysisService` chờ Mongo buffer 10s). Mã trước khi tách cũng thoát mã 1 y hệt, nên đây là lỗi có sẵn, không sửa ở R0. Hệ quả: `npm test` dừng ở `&&`, phần `node --test` không chạy. |
+| `node --test test/chatbotRelevance.test.js test/password.test.js test/imageEnn.test.js` (chạy riêng) | **26/26 pass** |
+| Test cần app `admin/` (`analyticsAdminPhase5`, `phase1/a2_adminAppWithdraw`, `phase1/a3_adminLogin`, `phase3/c2_admin`) | Chỉ pass khi đã `npm ci` trong `admin/`. Thiếu `admin/node_modules` thì 4 suite, 12 test đỏ ("Cannot find module 'express'"). Ghi lại cho R2/R4. |
+| `cd frontend && npx react-scripts build` | Build được (exit 0), "Compiled with warnings": 22 cảnh báo ESLint ở 16 file. Đây là mốc để so ở R7. `npm ci` trong `frontend/` chạy được. |
+| `cd analytics && python -m pytest -q` | **6/6 pass** |
+| Khởi động thử backend `node server.js` (cổng 4000) | Khởi động được. Không có Mongo nên log "Thiếu MONGO_URI". `GET /api/posts` → 200 (có cảnh báo readyState 0). Socket.IO handshake `GET /socket.io/?EIO=4&transport=polling` → OK trên cùng cổng 4000, nghĩa là `io` vẫn gắn đúng `server`. `GET /login` (adminPortal) → 200. |
+| Khởi động thử admin `node admin/app.js` (cổng 4001) | Khởi động được, `GET /login` → 200. |
+
+Chưa kiểm tra được với MongoDB thật và `.env` thật. Bạn nên chạy lại `npm start` với `.env` của bạn một lần.
+
+### Lỗi có sẵn phát hiện (chưa sửa)
+
+1. `npm test` của backend thoát mã 1 dù mọi test Jest pass (xem trên), nên phần `node --test` không bao giờ chạy qua `npm test`. Xử lý ở R2 khi viết lại script test (ví dụ tách `test:jest`/`test:node`, hoặc sửa test track để chờ hết tác vụ nền) – sẽ hỏi trước nếu phải đụng logic.
+2. `setInterval(runNightlyMaintenance)` nằm trong `app.js` (giữ nguyên vị trí cũ, có `.unref()`). Về vai trò thì nên thuộc `server.js`; để R5 quyết định, không đổi ở R0.
+3. `DB_URL` trong `server.js` khai báo nhưng không dùng (có từ trước, giữ nguyên).
+
+### Ghi chú về bản tải lên
+
+- Không có `.gitignore`, `.env*`, `backend/.playwright-cli/`, `**/__pycache__/` trong bản tải lên (có thể do dotfile/thư mục bị bỏ khi tải). Repo thật của bạn có thể khác; R1 sẽ dùng lệnh có `--ignore-unmatch`.
+- `frontend/build/` (14 file) và `backend/uploads/` (3 ảnh gif) đang nằm trong bản tải lên, tức nhiều khả năng đang được commit.

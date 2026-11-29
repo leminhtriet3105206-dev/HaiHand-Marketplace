@@ -431,21 +431,12 @@ export default function ChatPage() {
     if (!forwardingMessage?._id || !receiver || forwarding) return;
     setForwarding(true);
     try {
+      // C4: server lấy người gửi từ token và tự phát realtime (không còn socket.emit('sendMessage'))
       const { data } = await axiosClient.post(`/api/messages/${forwardingMessage._id}/forward`, {
-        senderId: user._id,
         receiverId: receiver._id
       });
-      if (selectedReceiver?._id === receiver._id) setMessages(prev => [...prev, data]);
-      if (socket) {
-        socket.emit('sendMessage', {
-          _id: data._id,
-          senderId: user._id,
-          receiverId: receiver._id,
-          text: data.content || '',
-          post: data.post || null,
-          images: data.images || [],
-          forwardedFrom: data.forwardedFrom
-        });
+      if (selectedReceiver?._id === receiver._id) {
+        setMessages(prev => (prev.some(m => m._id && String(m._id) === String(data._id)) ? prev : [...prev, data]));
       }
       setForwardingMessage(null);
       fetchInboxList();

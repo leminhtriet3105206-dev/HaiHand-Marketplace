@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const User = require('../models/User');
+const Message = require('../models/Message');
 const { JWT_SECRET } = require('../utils/b2c');
 
 function extractSocketToken(socket) {
@@ -22,6 +23,24 @@ function extractSocketToken(socket) {
  * - Quản lý trạng thái online đa tab qua `Map<userId, Set<socketId>>`
  * - Bỏ hoàn toàn `addUser` và `sendMessage` client->server để chống giả mạo & trùng lặp
  */
+/** C4: danh sách người đã từng nhắn tin với userId (chỉ họ mới thấy trạng thái online). */
+async function loadContactIds(userId) {
+  try {
+    const oid = new mongoose.Types.ObjectId(String(userId));
+    const [sent, received] = await Promise.all([
+      Message.distinct('receiver', { sender: oid }),
+      Message.distinct('sender', { receiver: oid })
+    ]);
+    return new Set([...(sent || []), ...(received || [])].filter(Boolean).map(String));
+  } catch (e) {
+    return new Set();
+  }
+}
+
+function hasBlocked(user, otherId) {
+  return Boolean(user && Array.isArray(user.blockedUsers) && user.blockedUsers.some((id) => String(id) === String(otherId)));
+}
+
 function initSocket(io) {
   const onlineMap = new Map(); // Map<userId, Set<socketId>>
 
@@ -103,14 +122,23 @@ function initSocket(io) {
     }
     socketSet.add(socket.id);
 
-    // Gửi danh sách user online hiện tại (KHÔNG bao gồm socketId) cho client vừa kết nối
-    socket.emit('presence:sync', { onlineUserIds: getOnlineUserIds() });
-
-    if (wasOffline) {
-      io.emit('presence:update', { userId, online: true });
-    }
-    // Tương thích ngược tạm thời cho các màn hình chưa chuyển sang presence:update (không lộ socketId)
-    io.emit('getUsers', getOnlineUserIds().map((id) => ({ userId: id })));
+    // C4: trạng thái online chỉ chia sẻ giữa những người đã từng nhắn tin với nhau
+    let contacts = new Set();
+    const visibleOnline = () => getOnlineUserIds().filter((id) => contacts.has(id));
+    const toContacts = (event, payload) => {
+      contacts.forEach((id) => { if (isUserOnline(id)) io.to(`user:${id}`).emit(event, payload); });
+    };
+    socket.data.contactsReady = loadContactIds(userId).then((loaded) => {
+      contacts = loaded;
+      socket.data.contacts = loaded;
+      if (socket.disconnected) return;
+      socket.emit('presence:sync', { onlineUserIds: visibleOnline() });
+      if (wasOffline) {
+        toContacts('presence:update', { userId, online: true });
+      }
+      // Tương thích ngược (không lộ socketId), cũng chỉ trong danh bạ
+      socket.emit('getUsers', visibleOnline().map((id) => ({ userId: id })));
+    });
 
     socket.on('join_admin_room', () => {
       if (socket.data.user?.role === 'Admin') {
@@ -118,17 +146,17 @@ function initSocket(io) {
       }
     });
 
-    socket.on('typing:start', ({ toUserId } = {}) => {
-      if (toUserId && mongoose.Types.ObjectId.isValid(String(toUserId)) && String(toUserId) !== userId) {
-        io.to(`user:${toUserId}`).emit('typing:update', { userId, isTyping: true });
-      }
-    });
-
-    socket.on('typing:stop', ({ toUserId } = {}) => {
-      if (toUserId && mongoose.Types.ObjectId.isValid(String(toUserId)) && String(toUserId) !== userId) {
-        io.to(`user:${toUserId}`).emit('typing:update', { userId, isTyping: false });
-      }
-    });
+    // C4: không gửi "đang nhập" tới người đã chặn mình (hoặc người mình đã chặn)
+    const relayTyping = async (toUserId, isTyping) => {
+      if (!toUserId || !mongoose.Types.ObjectId.isValid(String(toUserId)) || String(toUserId) === userId) return;
+      try {
+        const target = await User.findById(String(toUserId)).select('blockedUsers').lean();
+        if (!target || hasBlocked(target, userId) || hasBlocked(socket.data.user, toUserId)) return;
+        io.to(`user:${toUserId}`).emit('typing:update', { userId, isTyping });
+      } catch (e) { /* bỏ qua */ }
+    };
+    socket.on('typing:start', ({ toUserId } = {}) => relayTyping(toUserId, true));
+    socket.on('typing:stop', ({ toUserId } = {}) => relayTyping(toUserId, false));
 
     socket.on('disconnect', async () => {
       const currentSet = onlineMap.get(userId);
@@ -140,8 +168,7 @@ function initSocket(io) {
           try {
             await User.findByIdAndUpdate(userId, { lastActive });
           } catch (e) { }
-          io.emit('presence:update', { userId, online: false, lastActive });
-          io.emit('getUsers', getOnlineUserIds().map((id) => ({ userId: id })));
+          toContacts('presence:update', { userId, online: false, lastActive });
         }
       }
     });
@@ -156,5 +183,6 @@ function initSocket(io) {
 
 module.exports = {
   initSocket,
-  extractSocketToken
+  extractSocketToken,
+  loadContactIds
 };

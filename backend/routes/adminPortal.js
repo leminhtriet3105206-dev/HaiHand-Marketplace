@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { createAnalyticsRouter } = require('./adminAnalytics');
 const walletService = require('../services/walletService');
+const notificationService = require('../utils/notificationService');
 
 const { PENDING_PRODUCT_STATUSES, DELETED_PRODUCT_STATUSES } = require('../utils/b2c');
 const { feePercentFromSetting, platformFeeExpr } = require('../utils/fees');
@@ -507,13 +508,11 @@ function createAdminPortalRouter({
       if (!deletedPost) return res.status(404).send('Không tìm thấy bài viết để xóa!');
 
       await Report.deleteMany({ post: postId });
-      if (deletedPost.author && UserNotification) {
-        await UserNotification.create({
-          user: deletedPost.author,
-          title: '🚫 Bài viết đã bị xóa!',
-          message: `Bài viết "${deletedPost.title}" của bạn đã bị Admin xóa do vi phạm tiêu chuẩn cộng đồng.`,
-          link: '/profile'
-        });
+      if (deletedPost.author) {
+        // C3: thông báo đi qua sendNotification (collection Notification mà frontend đọc)
+        await notificationService.sendNotification(deletedPost.author, '🚫 Bài viết đã bị xóa!',
+          `Bài viết "${deletedPost.title}" của bạn đã bị Admin xóa do vi phạm tiêu chuẩn cộng đồng.`,
+          'PRODUCT', '/profile').catch(() => null);
       }
       await User.updateMany({}, { $pull: { cart: { product: postId }, favorites: postId } });
       res.redirect('/admin/reports');

@@ -30,6 +30,8 @@ const Header = ({ keyword: propKeyword, setKeyword: propSetKeyword, onSearch, lo
 
   const [notifications, setNotifications] = useState([]);
   const [notifCount, setNotifCount] = useState(0);
+  // C3: id thông báo đã thấy -> socket gửi trùng không tăng badge / toast lần nữa
+  const seenNotifIds = useRef(new Set());
   const [cartCount, setCartCount] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
   const [categories, setCategories] = useState([]);
@@ -80,6 +82,7 @@ const Header = ({ keyword: propKeyword, setKeyword: propSetKeyword, onSearch, lo
             axiosClient.get('/api/messages/unread-count').then(({ data }) => setUnreadCount(data.count || 0)).catch(() => {});
           }
           axiosClient.get(`/api/notifications`).then(({ data }) => {
+              (data.notifications || []).forEach((n) => n && n._id && seenNotifIds.current.add(String(n._id)));
               setNotifications(data.notifications || []);
               setNotifCount(data.unreadCount || 0);
           });
@@ -96,7 +99,10 @@ const Header = ({ keyword: propKeyword, setKeyword: propSetKeyword, onSearch, lo
           }
         };
         const handleNewNotif = (newNotif) => {
-          setNotifications(prev => [newNotif, ...prev]);
+          const id = newNotif && newNotif._id ? String(newNotif._id) : '';
+          if (id && seenNotifIds.current.has(id)) return;
+          if (id) seenNotifIds.current.add(id);
+          setNotifications(prev => [newNotif, ...prev.filter(n => !id || String(n._id) !== id)]);
           setNotifCount(prev => prev + 1);
           toast.info(`🔔 ${newNotif.title}`);
         };

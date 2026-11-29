@@ -666,12 +666,10 @@ app.post('/api/admin/release-funds/:orderId', requireAdmin, async (req, res) => 
         commissionAmount: platformFee,
         description: `Thu chiết khấu ${feeRate}% từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()}`
       });
-      await UserNotification.create({
-        user: sellerRef,
-        title: '💰 Tiền đã về ví HaiPay!',
-        message: `Tuyệt vời! Bạn vừa được giải ngân ${amount.toLocaleString('vi-VN')}đ từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()} (Đã trừ ${feeRate}% phí sàn).`,
-        link: '/haipay'
-      });
+      // C3: thông báo đi qua sendNotification (collection Notification mà frontend đọc)
+      await sendNotification(sellerRef, '💰 Tiền đã về ví HaiPay!',
+        `Tuyệt vời! Bạn vừa được giải ngân ${amount.toLocaleString('vi-VN')}đ từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()} (Đã trừ ${feeRate}% phí sàn).`,
+        'PAYMENT', '/haipay', { targetRole: 'seller', orderId: order._id });
     } catch (logErr) {
       console.warn('Ghi doanh thu / thông báo giải ngân lỗi:', logErr.message);
     }
@@ -713,12 +711,9 @@ app.post('/api/admin/refund-order/:orderId', requireAdmin, async (req, res) => {
     }
 
     try {
-      await UserNotification.create({
-        user: orderBuyerId(order),
-        title: '💸 Đã nhận được tiền hoàn!',
-        message: `Hệ thống đã hoàn lại ${refunded.toLocaleString('vi-VN')}đ vào ví HaiPay của bạn từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()}.`,
-        link: '/haipay'
-      });
+      await sendNotification(orderBuyerId(order), '💸 Đã nhận được tiền hoàn!',
+        `Hệ thống đã hoàn lại ${refunded.toLocaleString('vi-VN')}đ vào ví HaiPay của bạn từ đơn hàng #${order._id.toString().slice(-6).toUpperCase()}.`,
+        'PAYMENT', '/haipay', { orderId: order._id });
     } catch (e) { /* bỏ qua */ }
 
     trackServerEvent('order_cancelled', {
@@ -1672,11 +1667,9 @@ app.post('/api/users/:userId/withdraw', protectUserOrWallet, async (req, res) =>
     });
 
     try {
-      await UserNotification.create({
-        user: req.user._id, title: '🏦 Đã tạo lệnh rút tiền!',
-        message: `Lệnh rút ${result.amount.toLocaleString('vi-VN')}đ về tài khoản ${result.bankName} đang được xử lý. Tiền sẽ về trong 2-4 tiếng nữa nhé.`,
-        link: '/haipay'
-      });
+      await sendNotification(req.user._id, '🏦 Đã tạo lệnh rút tiền!',
+        `Lệnh rút ${result.amount.toLocaleString('vi-VN')}đ về tài khoản ${result.bankName} đang được xử lý. Tiền sẽ về trong 2-4 tiếng nữa nhé.`,
+        'PAYMENT', '/haipay');
       await sendAdminNotification(
         '💸 Yêu cầu rút tiền mới!',
         `Khách hàng ${req.user.name} vừa yêu cầu rút ${result.amount.toLocaleString('vi-VN')}đ. Bác mau vào kiểm tra và chuyển khoản nhé!`,
@@ -1758,12 +1751,8 @@ app.post('/api/users/follow', protectStrict, async (req, res) => {
     } else {
       await Follow.create({ follower: followerId, following: followingId });
 
-      await UserNotification.create({
-        user: followingId,
-        title: '👤 Có người theo dõi mới!',
-        message: `Một người dùng vừa bắt đầu theo dõi bạn.`,
-        link: `/public-profile/${followerId}`
-      });
+      await sendNotification(followingId, '👤 Có người theo dõi mới!',
+        'Một người dùng vừa bắt đầu theo dõi bạn.', 'SYSTEM', `/public-profile/${followerId}`);
       return res.json({ message: "Đã theo dõi", isFollowing: true });
     }
   } catch (e) { res.status(500).json({ error: "Lỗi hệ thống" }); }

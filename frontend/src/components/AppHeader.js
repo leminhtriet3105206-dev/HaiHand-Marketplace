@@ -50,6 +50,8 @@ export const AppHeader = ({ onSearch, onHome }) => {
   const [notifCount, setNotifCount] = useState(0);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const notifDropdownRef = useRef(null);
+  // C3: id thông báo đã thấy -> socket gửi trùng không tăng badge lần nữa
+  const seenNotifIds = useRef(new Set());
 
   const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
 
@@ -83,6 +85,7 @@ export const AppHeader = ({ onSearch, onHome }) => {
     if (user?._id) {
       try {
         const { data } = await axiosClient.get(`/api/notifications?role=buyer`);
+        (data.notifications || []).forEach((n) => n && n._id && seenNotifIds.current.add(String(n._id)));
         setNotifications(data.notifications || []);
         setNotifCount(data.unreadCount || 0);
       } catch (err) {
@@ -119,7 +122,10 @@ export const AppHeader = ({ onSearch, onHome }) => {
     const handleNewNotif = (newNotif) => {
       const isTarget = !newNotif.userId || newNotif.userId === user?._id || newNotif.user === user?._id;
       if (isTarget) {
-        setNotifications(prev => [newNotif, ...prev.filter(n => n._id !== newNotif._id)]);
+        const id = newNotif && newNotif._id ? String(newNotif._id) : '';
+        if (id && seenNotifIds.current.has(id)) return;
+        if (id) seenNotifIds.current.add(id);
+        setNotifications(prev => [newNotif, ...prev.filter(n => !id || String(n._id) !== id)]);
         setNotifCount(prev => prev + 1);
       }
     };

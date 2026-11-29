@@ -12,6 +12,7 @@ if (fs.existsSync(envPath) && typeof process.loadEnvFile === "function") {
 }
 
 const mongoose = require("mongoose");
+const { isHash, verifyPassword, hashPassword } = require("./utils/password");
 const multer = require("multer");
 const session = require("express-session");
 const cors = require("cors");
@@ -125,6 +126,8 @@ app.use(cors({
 }));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
+// A3: chặn toán tử Mongo ($ne, $gt...) trong dữ liệu người dùng gửi lên
+app.use(require("./middleware/sanitize").mongoSanitizeMiddleware);
 app.use(express.static(path.join(__dirname, "public")));
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
@@ -285,16 +288,22 @@ app.get("/api/posts/:id", async (req, res) => {
 app.post("/api/users/register", async (req, res) => {
   try {
     const { name, email, phone, username, password } = req.body;
+    if (typeof password !== "string" || !password) {
+      return res.status(400).json({ message: "Thiếu mật khẩu" });
+    }
     const newUser = new User({
-      name,
-      email,
-      phone,
-      username,
-      password,
+      name: String(name || ""),
+      email: String(email || "").trim().toLowerCase(),
+      phone: String(phone || ""),
+      username: String(username || "").trim(),
+      password: await hashPassword(password),
       role: "Khách hàng",
     });
     await newUser.save();
-    res.status(201).json(newUser);
+    const safe = newUser.toObject();
+    delete safe.password;
+    delete safe.walletPin;
+    res.status(201).json(safe);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -302,10 +311,16 @@ app.post("/api/users/register", async (req, res) => {
 
 app.post("/api/users/login", async (req, res) => {
   try {
-    const { username, password } = req.body;
-    const user = await User.findOne({ username, password });
-    if (user) res.json(user);
-    else res.status(401).json({ message: "Sai thông tin" });
+    const username = String(req.body.username || "").trim();
+    const password = String(req.body.password || "");
+    const user = username ? await User.findOne({ username }) : null;
+    if (!user || !(await verifyPassword(password, user.password))) {
+      return res.status(401).json({ message: "Sai thông tin" });
+    }
+    const safe = user.toObject();
+    delete safe.password;
+    delete safe.walletPin;
+    res.json(safe);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -327,13 +342,26 @@ app.get("/login", (req, res) => res.render("login", { error: null }));
 
 app.post("/login", async (req, res) => {
   try {
-    const { username, password } = req.body;
-    const user = await User.findOne({ username, password });
-    if (user && user.role === "Admin") {
+    const username = String(req.body.username || "").trim();
+    const password = String(req.body.password || "");
+    const user = username
+      ? await User.findOne({ $or: [{ username }, { email: username.toLowerCase() }] })
+      : null;
+    const passwordOk = user ? await verifyPassword(password, user.password) : false;
+    if (user && passwordOk && user.role === "Admin") {
       if (user.status === 'locked' || user.isBanned) {
         return res.render("login", { error: "Tài khoản quản trị viên này đã bị khóa!" });
       }
-      req.session.user = user;
+      if (!isHash(user.password)) {
+        try {
+          user.password = await hashPassword(password);
+          await user.save();
+        } catch (upgradeErr) {
+          console.warn("Admin password hash upgrade warning:", upgradeErr.message);
+        }
+      }
+      // Chỉ lưu thông tin tối thiểu vào session, không lưu cả document (có mật khẩu)
+      req.session.user = { _id: String(user._id), name: user.name, role: user.role, avatar: user.avatar };
       res.redirect("/");
     } else {
       res.render("login", { error: "Sai tài khoản hoặc không phải Admin!" });
@@ -361,8 +389,8 @@ app.post("/register", async (req, res) => {
     }
 
     // 3. Prevent duplicate accounts
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanUsername = username.trim();
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanUsername = String(username).trim();
     const existing = await User.findOne({
       $or: [{ email: cleanEmail }, { username: cleanUsername }]
     });
@@ -376,7 +404,7 @@ app.post("/register", async (req, res) => {
       email: cleanEmail,
       phone: req.body.phone ? String(req.body.phone).trim() : "",
       username: cleanUsername,
-      password: password,
+      password: await hashPassword(String(password)),
       role: "Khách hàng", // Enforce safe default role
       isSeller: false,
       sellerStatus: "none",
@@ -1272,6 +1300,10 @@ const { createAnalyticsRouter } = require("./routes/analytics");
 app.use(createAnalyticsRouter({ checkLogin, User }));
 
 const PORT = process.env.PORT || 4001;
-app.listen(PORT, '0.0.0.0', () =>
-  console.log(`🚀 Server Admin chạy tại port ${PORT}`),
-);
+if (require.main === module) {
+  app.listen(PORT, '0.0.0.0', () =>
+    console.log(`🚀 Server Admin chạy tại port ${PORT}`),
+  );
+}
+
+module.exports = app;

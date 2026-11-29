@@ -49,6 +49,7 @@ const PaymentSession = require('./models/PaymentSession');
 const { processCheckout, settlePaymentSession } = require('./controllers/checkoutController');
 const { buildVnpayPaymentUrl: buildSignedVnpayPaymentUrl, formatVnpayDate, verifyVnpayChecksumStrict } = require('./utils/vnpay');
 const { isHash, verifyPassword, hashPassword } = require('./utils/password');
+const { mongoSanitizeMiddleware } = require('./middleware/validate');
 const trackRouter = require('./routes/track');
 const { trackServerEvent } = require('./analytics/track');
 const recommendationsRouter = require('./routes/recommendations');
@@ -99,6 +100,8 @@ const io = new Server(server, {
 
 app.use(express.json({ limit: '7mb' }));
 app.use(express.urlencoded({ extended: true }));
+// A3: loại bỏ toán tử Mongo ($ne, $gt, ...) khỏi body/params/query trên toàn bộ API
+app.use(mongoSanitizeMiddleware);
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use('/uploads', express.static(path.join(__dirname, 'public', 'uploads')));
@@ -315,16 +318,33 @@ app.use(
 
 app.post('/api/admin/login', async (req, res) => {
   try {
-    const { username, password } = req.body;
-    // Tạm thời so sánh plaintext, sau này cần đổi qua bcrypt.compare()
-    const admin = await User.findOne({ username, password, role: 'Admin' });
-    if (admin) {
-      const jwt = require('jsonwebtoken');
-      const token = jwt.sign({ id: admin._id, role: admin.role }, JWT_SECRET, { expiresIn: '1d' });
-      res.status(200).json({ message: 'Đăng nhập thành công', token, user: admin });
-    } else {
-      res.status(401).json({ message: 'Sai tên đăng nhập hoặc mật khẩu!' });
+    // A3: ép kiểu chuỗi để chặn NoSQL injection, so khớp mật khẩu bằng bcrypt
+    const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!username || !password) {
+      return res.status(400).json({ message: 'Vui lòng nhập tên đăng nhập và mật khẩu' });
     }
+    const admin = await User.findOne({
+      role: 'Admin',
+      $or: [{ username }, { email: username.toLowerCase() }]
+    });
+    const passwordOk = admin ? await verifyPassword(password, admin.password) : false;
+    if (!admin || !passwordOk) {
+      return res.status(401).json({ message: 'Sai tên đăng nhập hoặc mật khẩu!' });
+    }
+    if (admin.status === 'locked' || admin.isBanned) {
+      return res.status(403).json({ message: 'Tài khoản quản trị viên này đã bị khóa!' });
+    }
+    if (!isHash(admin.password)) {
+      try {
+        admin.password = await hashPassword(password);
+        await admin.save();
+      } catch (upgradeErr) {
+        console.warn('Admin password hash upgrade warning:', upgradeErr.message);
+      }
+    }
+    const token = jwt.sign({ id: admin._id, role: admin.role }, JWT_SECRET, { expiresIn: '1d' });
+    res.status(200).json({ message: 'Đăng nhập thành công', token, user: sanitizeUser(admin) });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server' });
   }

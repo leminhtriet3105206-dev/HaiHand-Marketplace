@@ -16,6 +16,7 @@ const { pickAddressFields, formatAddress, isCompleteAddress } = require('../mode
 const { trackServerEvent } = require('../analytics/track');
 const { feePercentFromSetting, orderSellerReceive } = require('../utils/fees');
 const { checkPrice, checkStock } = require('../utils/productInput');
+const { cancelOrder, transitionOrder, OrderError } = require('../services/orderService');
 
 module.exports = function createSellerRouter({ upload, sendNotification, sendAdminNotification, io }) {
   const router = express.Router();
@@ -488,6 +489,18 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       const next = req.body.status;
       const shippingCode = req.body.shippingCode;
       const shippingCarrier = req.body.shippingCarrier;
+
+      // B3: hủy đơn đi qua orderService.cancelOrder (hoàn tiền escrow 1 lần, trả kho khi đã trừ)
+      if (next === 'Cancelled') {
+        try {
+          const result = await cancelOrder(order._id, { by: { role: 'seller', userId: req.user._id }, reason: req.body.cancelReason });
+          trackServerEvent('order_cancelled', { userId: orderBuyerId(order), props: { orderId: order._id, by: 'seller' } });
+          return res.json({ message: 'Đã hủy đơn hàng', order: result.order, refunded: result.refunded });
+        } catch (err) {
+          if (err instanceof OrderError) return res.status(err.status).json({ message: err.message, code: err.code });
+          throw err;
+        }
+      }
 
       const allowed = {
         Pending: ['Processing', 'Cancelled'],

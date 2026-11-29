@@ -5,6 +5,8 @@ const walletService = require('../services/walletService');
 
 const { PENDING_PRODUCT_STATUSES, DELETED_PRODUCT_STATUSES } = require('../utils/b2c');
 const { feePercentFromSetting, platformFeeExpr } = require('../utils/fees');
+const { canonicalStatus } = require('../utils/b2c');
+const { cancelOrder, transitionOrder, OrderError } = require('../services/orderService');
 const COMPLETED_ORDER_STATUSES = ['Completed', 'Delivered', 'Hoàn thành', 'Đã giao thành công'];
 
 const DEFAULT_DASHBOARD = () => ({
@@ -436,10 +438,17 @@ function createAdminPortalRouter({
       if (order.status === 'Đã thanh toán cho người bán' || order.status === 'Đã hủy') {
         return res.status(400).send('Không thể thay đổi trạng thái của đơn hàng đã được CHỐT SỔ hoặc ĐÃ HỦY!');
       }
+      const target = canonicalStatus(req.body.status);
+      if (target === 'Cancelled') {
+        // B3: admin hủy đơn -> cancelOrder (hoàn tiền escrow, trả kho)
+        await cancelOrder(order._id, { by: { role: 'admin', userId: req.session && req.session.user && req.session.user._id }, reason: 'Admin hủy đơn' });
+        return res.redirect('/orders');
+      }
       order.status = req.body.status;
       await order.save();
       res.redirect('/orders');
     } catch (error) {
+      if (error instanceof OrderError) return res.status(error.status).send(error.message);
       res.status(500).send('Lỗi server khi cập nhật trạng thái');
     }
   });

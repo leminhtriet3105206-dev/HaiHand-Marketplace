@@ -58,6 +58,7 @@ const shippingRouter = require('./routes/shipping');
 const addressRouter = require('./routes/address');
 const PaymentSession = require('./models/PaymentSession');
 const { checkPrice, checkStock } = require('./utils/productInput');
+const { cancelOrder, transitionOrder, OrderError } = require('./services/orderService');
 const { feePercentFromSetting, orderSellerReceive, orderPlatformFee, orderCommissionRate, platformFeeExpr } = require('./utils/fees');
 const { processCheckout, settlePaymentSession } = require('./controllers/checkoutController');
 const { buildVnpayPaymentUrl: buildSignedVnpayPaymentUrl, formatVnpayDate, verifyVnpayChecksumStrict } = require('./utils/vnpay');
@@ -1820,62 +1821,28 @@ app.put('/api/orders/:orderId/cancel', protect, async (req, res) => {
     const order = await Order.findById(req.params.orderId);
     if (!order) return res.status(404).json({ message: 'Không tìm thấy đơn hàng' });
 
-    const buyerRef = orderBuyerId(order);
-    const sellerRef = orderSellerId(order);
+    // B3: hủy đơn qua orderService.cancelOrder (cổng nguyên tử, hoàn tiền 1 lần, trả kho khi đã trừ)
+    const uid = req.user._id;
+    let role = null;
+    if (req.user.role === 'Admin') role = 'admin';
+    else if (String(orderBuyerId(order)) === String(uid)) role = 'buyer';
+    else if (String(orderSellerId(order)) === String(uid)) role = 'seller';
+    if (!role) return res.status(403).json({ message: 'Bạn không có quyền hủy đơn hàng này' });
 
-    const isBuyerOwner = buyerRef && (
-      req.user._id.equals ? req.user._id.equals(buyerRef) : req.user._id.toString() === buyerRef.toString()
-    );
-    const isSellerOwner = sellerRef && (
-      req.user._id.equals ? req.user._id.equals(sellerRef) : req.user._id.toString() === sellerRef.toString()
-    );
-    const isAdmin = req.user.role === 'Admin';
+    const result = await cancelOrder(order._id, { by: { role, userId: uid }, reason: req.body && req.body.reason });
 
-    if (!isBuyerOwner && !isSellerOwner && !isAdmin) {
-      return res.status(403).json({ message: 'Bạn không có quyền hủy đơn hàng này' });
-    }
-
-    const current = canonicalStatus(order.status);
-    if (current === 'Cancelled') return res.status(400).json({ message: 'Đơn này đã bị hủy từ trước rồi!' });
-    if (['Shipped', 'Delivered', 'Completed'].includes(current)) {
-      return res.status(400).json({ message: 'Đơn hàng đang giao hoặc đã hoàn thành, không thể hủy!' });
-    }
-
-    if (isEscrow(order) || order.paymentStatus === 'escrow') {
-      await User.findByIdAndUpdate(orderBuyerId(order), {
-        $inc: { walletBalance: order.totalPrice }
-      });
-      const sellerIdRef = orderSellerId(order);
-      if (sellerIdRef) {
-        await User.findByIdAndUpdate(sellerIdRef, {
-          $inc: { pendingBalance: -orderSellerReceive(order) }
-        });
-      }
-      order.paymentStatus = 'refunded';
-    }
-
-    const qtyByProduct = {};
-    (order.orderItems || []).forEach((item) => {
-      if (item.productId) qtyByProduct[item.productId.toString()] = item.quantity || 1;
+    trackServerEvent('order_cancelled', {
+      userId: orderBuyerId(order),
+      props: { orderId: order._id, by: role }
     });
-    for (let postId of (order.items || [])) {
-      const post = await Post.findById(postId);
-      if (post) {
-        const add = qtyByProduct[postId.toString()] || 1;
-        const nextStock = (post.stockQuantity ?? post.quantity ?? 0) + add;
-        post.stockQuantity = nextStock;
-        post.quantity = nextStock;
-        if (post.status === 'out_of_stock' || post.status === 'SOLD') post.status = 'active';
-        await post.save();
-      }
-    }
 
-    order.status = 'Cancelled';
-    order.cancelledAt = new Date();
-    await order.save();
-
-    res.status(200).json({ message: '✅ Đã hủy đơn, hoàn tiền vào ví (nếu có) và trả hàng lại vào kho thành công!' });
+    res.status(200).json({
+      message: '✅ Đã hủy đơn, hoàn tiền vào ví (nếu có) và trả hàng lại vào kho thành công!',
+      refunded: result.refunded,
+      order: result.order
+    });
   } catch (error) {
+    if (error instanceof OrderError) return res.status(error.status).json({ message: error.message, code: error.code });
     console.error("Lỗi hủy đơn:", error);
     res.status(500).json({ message: 'Lỗi hệ thống khi hủy đơn' });
   }

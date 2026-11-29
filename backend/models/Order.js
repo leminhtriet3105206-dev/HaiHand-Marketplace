@@ -82,6 +82,7 @@ const orderSchema = new mongoose.Schema({
   completedAt: { type: Date },
   cancelledAt: { type: Date },
   cancelReason: { type: String, default: '' },
+  cancelledBy: { type: String }, // B3: buyer | seller | admin | system
   isReviewed: { type: Boolean, default: false }
 }, { timestamps: true });
 

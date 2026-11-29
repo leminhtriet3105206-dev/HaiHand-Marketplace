@@ -1,4 +1,5 @@
 const Order = require('../models/Order');
+const { cancelOrder } = require('../services/orderService');
 
 /**
  * Controller: Xử lý Webhook cập nhật trạng thái vận đơn thời gian thực từ GHN (Giao Hàng Nhanh)
@@ -65,9 +66,14 @@ const handleGHNWebhook = async (req, res) => {
       order.status = 'Shipped';
     } else if (['return', 'returned', 'cancel', 'lost', 'damage'].includes(lowerStatus)) {
       if (lowerStatus === 'cancel') {
-        order.status = 'Cancelled';
-        order.cancelledAt = new Date();
-        order.cancelReason = logDescription;
+        // B3: hủy qua cancelOrder để hoàn tiền escrow / trả kho đúng 1 lần
+        await order.save();
+        try {
+          await cancelOrder(order._id, { by: { role: 'system' }, reason: logDescription, skipShipmentCancel: true });
+        } catch (cancelErr) {
+          console.warn('[GHN Webhook] Không hủy được đơn:', cancelErr.message);
+        }
+        return res.status(200).json({ success: true, message: 'Đã ghi nhận hủy vận đơn GHN' });
       }
     }
 

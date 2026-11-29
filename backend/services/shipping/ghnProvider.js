@@ -172,8 +172,13 @@ async function createShipment({ order, from, to, weight, codAmount, items }) {
   };
 }
 
+/** B3: hủy vận đơn GHN (chỉ được khi GHN chưa lấy hàng). */
+async function cancelShipment(trackingCode) {
+  return ghn('/v2/switch-status/cancel', { body: { order_codes: [String(trackingCode)] }, withShop: true });
+}
+
 module.exports = {
   NAME, CARRIER_LABEL,
   isConfigured,
-  calculateFee, createShipment, getProvinces, getDistricts, getWards
+  calculateFee, createShipment, cancelShipment, getProvinces, getDistricts, getWards
 };

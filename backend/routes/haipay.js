@@ -6,6 +6,7 @@ const Transaction = require('../models/Transaction');
 const { createAndSaveOtp, verifyOtp } = require('../utils/otpService');
 const { JWT_SECRET, sanitizeUser } = require('../utils/b2c');
 const { isFirebaseConfigured, verifyFirebaseIdToken } = require('../utils/firebaseAdmin');
+const { protectStrict } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -377,6 +378,23 @@ router.post('/verify-firebase', async (req, res) => {
   } catch (error) {
     console.error('Firebase Auth Verification Error:', error);
     return res.status(500).json({ message: 'Lỗi đồng bộ Firebase với máy chủ: ' + error.message });
+  }
+});
+
+/**
+ * B10: GET /api/haipay/status
+ * Trạng thái ví cho trang thanh toán (đăng nhập tài khoản HaiHand, không dùng token ví).
+ */
+router.get('/status', protectStrict, async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select('walletBalance isWalletActive');
+    if (!user) return res.status(404).json({ message: 'Không tìm thấy người dùng' });
+    return res.status(200).json({
+      isWalletActive: !!user.isWalletActive,
+      walletBalance: Math.round(Number(user.walletBalance) || 0)
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Lỗi lấy trạng thái ví' });
   }
 });
 

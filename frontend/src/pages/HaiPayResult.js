@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { AppHeader } from "../components/AppHeader";
 import { AppFooter } from "../components/AppFooter";
+import axiosClient from "../api/axiosClient";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:4000";
 
@@ -19,21 +20,30 @@ const HaiPayResult = () => {
       const responseCode = searchParams.get("vnp_ResponseCode");
       const txnRef = searchParams.get("vnp_TxnRef");
       const amount = searchParams.get("vnp_Amount");
+      const secureHash = searchParams.get("vnp_SecureHash");
+      const allParams = {};
+      searchParams.forEach((value, key) => {
+        allParams[key] = value;
+      });
 
       if (responseCode === "00") {
         try {
-          await axios.post("http://localhost:4000/api/haipay/verify", {
+          // B10: dùng API_URL (không gán cứng localhost) và lấy lại số dư từ server
+          await axios.post(`${API_URL}/api/haipay/verify`, {
             txnRef,
             responseCode,
             amount,
+            vnp_Params: allParams,
+            secureHash,
           });
           setStatus("🎉 Nạp tiền HàiPay thành công! Số dư đã được cập nhật.");
 
           const currentUser = JSON.parse(localStorage.getItem("user"));
-          const actualAmount = parseInt(amount) / 100;
-          currentUser.walletBalance =
-            (currentUser.walletBalance || 0) + actualAmount;
-          localStorage.setItem("user", JSON.stringify(currentUser));
+          const statusRes = await axiosClient.get("/api/haipay/status");
+          if (currentUser && statusRes.data) {
+            currentUser.walletBalance = Number(statusRes.data.walletBalance) || 0;
+            localStorage.setItem("user", JSON.stringify(currentUser));
+          }
 
           window.dispatchEvent(new Event("userUpdated"));
         } catch (error) {

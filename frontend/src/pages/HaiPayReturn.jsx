@@ -3,6 +3,22 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
 import { AppHeader } from '../components/AppHeader';
 import { AppFooter } from '../components/AppFooter';
+import axiosClient from '../api/axiosClient';
+
+async function refreshWalletBalance() {
+  try {
+    const res = await axiosClient.get('/api/haipay/status');
+    const currentUser = JSON.parse(localStorage.getItem('user'));
+    if (currentUser && res.data) {
+      currentUser.walletBalance = Number(res.data.walletBalance) || 0;
+      currentUser.isWalletActive = !!res.data.isWalletActive;
+      localStorage.setItem('user', JSON.stringify(currentUser));
+      window.dispatchEvent(new Event('userUpdated'));
+    }
+  } catch (e) {
+    console.warn('Không tải lại được số dư ví:', e.message);
+  }
+}
 
 const VNPAY_RESPONSE_MESSAGES = {
   '00': 'Giao dịch thành công',
@@ -81,17 +97,8 @@ const HaiPayReturn = () => {
               secureHash
             });
 
-            // Update user balance in localStorage
-            try {
-              const currentUser = JSON.parse(localStorage.getItem('user'));
-              if (currentUser) {
-                currentUser.walletBalance = (currentUser.walletBalance || 0) + actualAmount;
-                localStorage.setItem('user', JSON.stringify(currentUser));
-                window.dispatchEvent(new Event('userUpdated'));
-              }
-            } catch (e) {
-              console.warn('Update local user balance warning:', e);
-            }
+            // B10: lấy lại số dư thật từ server thay vì tự cộng ở trình duyệt
+            await refreshWalletBalance();
 
             setIsSuccess(true);
             setStatusMessage('Nạp tiền vào Ví HaiPay thành công! Số dư đã được cập nhật.');

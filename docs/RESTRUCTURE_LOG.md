@@ -155,3 +155,51 @@ Bảng khác biệt 14 model admin so với backend và đề xuất hợp nhấ
 
 - `backend/routes/adminPortal.js` (dòng 699, 766, 893) và `admin/app.js` sắp xếp bài, người dùng, danh mục theo `date`, nhưng schema backend không có `date`, nên bản ghi do backend tạo bị xếp cuối danh sách. Nên sửa riêng bằng cách sắp xếp theo `createdAt`.
 - `admin/app.js` tạo danh mục không ảnh với `image: ''`; nếu dùng schema backend (`image` bắt buộc) thì lưu lỗi và bị `catch` nuốt im lặng.
+
+## R3 – kết thúc (2026-11-30)
+
+Bạn chọn gộp model admin khi bỏ app admin ở R4. Schema trong `backend/models/` không đổi ở R3.
+
+## R4 – Một trang admin duy nhất (2026-11-30)
+
+Quyết định của bạn: bỏ app `admin/`, trang admin do backend phục vụ ở cổng 4000 (bỏ cổng 4001, phương án (a)).
+
+### Đối chiếu route
+
+Chạy `dump-routes` trên `admin/app.js` (68 dòng) và so với `docs/routes.before.txt`:
+
+- 56 cặp METHOD + PATH của admin đều đã có trong backend (`routes/adminPortal.js`, `routes/adminAnalytics.js`, `app.js`). Bản backend là bản đã sửa ở FIX_MAIN_2911 (mật khẩu băm, CSRF, không có GET thay đổi dữ liệu, giải ngân/hoàn tiền qua `orderService`).
+- `POST [/login, /api/users/login]` của admin chỉ là rate limiter; backend đã có `loginLimiter` cho các đường dẫn này.
+- Chỉ có ở admin: `GET /api/user-posts/:userId`. **Không chuyển sang backend**: route không cần đăng nhập, trả mọi bài của một người (cả bài chờ duyệt, đã xóa), và không có chỗ nào gọi (frontend, mobile, view admin). Nếu bạn cần, sẽ thêm lại sau với kiểm tra quyền.
+- Vì vậy **không có route nào được thêm vào backend**. `dump-routes` sau R4 giống hệt `docs/routes.before.txt`.
+
+### View, tài nguyên tĩnh, model
+
+- `admin/views/` giống hệt `backend/views/`, `admin/routes/analytics.js` giống hệt `backend/routes/adminAnalytics.js`, `admin/public/` giống hệt `backend/public/` (kiểm tra bằng `diff -r`). Không có file nào chỉ có ở admin, nên không phải chuyển gì.
+- Không dời `backend/public/js` sang `backend/public/admin/` như RESTRUCTURE.md gợi ý, vì sẽ đổi URL `/js/admin-support-chat.js` mà view đang dùng. Ghi lại để làm cùng R7/R8 nếu bạn muốn.
+- `admin/models/` (7 file) và 7 model inline trong `admin/app.js` bị xóa cùng app. Model chỉ còn ở `backend/models/`.
+
+### File thay đổi
+
+| Commit | Thay đổi |
+|---|---|
+| `test(R4): retarget admin-app tests to the backend admin portal` | `phase1/a3_adminLogin`: 4 test của app admin chuyển sang chạy trên backend (form `/login`, `/api/users/login`, `/api/users/register`). `phase3/c2_admin`: test cookie phiên chuyển sang backend; bỏ test CORS riêng và proxy 503 của app admin (CSRF, GET xóa, xóa đơn escrow đã có test cho backend trong cùng file). Xóa `phase1/a2_adminAppWithdraw` (backend đã có `phase1/a2_withdraw` phần admin duyệt/từ chối). `analyticsAdminPhase5` require `routes/adminAnalytics.js`. |
+| `refactor(R4): remove the separate admin app` | Xóa `admin/` (41 file). `docker-compose.yml` bỏ service `admin`. `package.json` gốc bỏ `start-admin` khỏi `start`. README, `docs/ANALYTICS.md`, `backend/scripts/seed-behavior-demo.js`: địa chỉ admin là `http://localhost:4000`. Test `a8_secrets` không quét `admin/app.js` nữa. |
+
+### Kiểm tra
+
+| Kiểm tra | Trước R4 | Sau R4 |
+|---|---|---|
+| `dump-routes` (sắp xếp và theo thứ tự mount) | 218 dòng | Giống hệt |
+| `npm test` backend | 42 suite, Jest 244, node 26, thoát 0 | 41 suite, Jest 237, node 26, thoát 0 (bớt 7 test chỉ dành cho app admin, xem trên) |
+| `npm test` còn cần `npm ci` trong `admin/` | Có | Không |
+| `docker compose config --services` | backend, frontend, admin | backend, frontend |
+| Khởi động backend cổng 4000 | – | `GET /api/posts` 200, `/login` 200, `/`, `/admin/analytics`, `/admin/withdrawals`, `/orders` chuyển hướng về `/login` khi chưa đăng nhập, `/js/admin-support-chat.js` 200 |
+
+Chưa kiểm thử thủ công được với dữ liệu thật (không có MongoDB): đăng nhập admin, dashboard, duyệt người bán, duyệt tin, đơn hàng (giải ngân/hoàn tiền), rút tiền, analytics, chat hỗ trợ. **Bạn cần tự bấm thử các trang này ở `http://localhost:4000` với DB thật.**
+
+### Ghi chú
+
+- Biến môi trường chỉ app admin dùng (`ADMIN_CORS_ORIGINS`, `BACKEND_API_URL`, và `PORT=4001`) không còn tác dụng; có thể xóa khỏi `.env` của bạn.
+- `backend/middleware/security.js` vẫn cho phép origin `http://localhost:4001` trong CORS. Giữ nguyên để không đổi hành vi; có thể bỏ ở bước dọn sau.
+- Lỗi có sẵn (đã ghi ở R3): trang admin sắp xếp bài, người dùng, danh mục theo `date` mà schema backend không có trường này.

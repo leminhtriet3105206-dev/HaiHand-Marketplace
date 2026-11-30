@@ -42,7 +42,7 @@ for ($i = 0; $i -lt 150; $i++) {
 }
 if (-not $ready) { throw 'HaiHand_API33 did not finish booting within 5 minutes' }
 
-Push-Location (Join-Path $PSScriptRoot 'mobile')
+Push-Location (Join-Path $PSScriptRoot '..')
 try {
     Write-Host 'Starting Expo Go on HaiHand_API33...'
     & npx.cmd expo start --go --android

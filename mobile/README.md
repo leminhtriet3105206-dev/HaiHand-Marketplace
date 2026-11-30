@@ -54,6 +54,6 @@ Có thể xem trước bằng `npm run web`; web dùng `http://localhost:4000` k
 
 ## Mở máy ảo bằng Quick Boot
 
-Từ thư mục gốc dự án, chạy `.\Start-HaiHand-Mobile.ps1`. Script mở AVD `HaiHand_API33` bằng Quick Boot, chờ Android khởi động xong rồi tự chạy `npx expo start --go --android` trong thư mục `mobile` để mở app bằng Expo Go. Script không chạy Docker hoặc backend; hãy bật chúng riêng khi cần. Giữ cửa sổ PowerShell mở trong lúc dùng app và nhấn Ctrl+C để dừng Expo.
+Từ thư mục gốc dự án, chạy `.\mobile\scripts\Start-HaiHand-Mobile.ps1`. Script mở AVD `HaiHand_API33` bằng Quick Boot, chờ Android khởi động xong rồi tự chạy `npx expo start --go --android` trong thư mục `mobile` để mở app bằng Expo Go. Script không chạy Docker hoặc backend; hãy bật chúng riêng khi cần. Giữ cửa sổ PowerShell mở trong lúc dùng app và nhấn Ctrl+C để dừng Expo.
 
 Nếu đáy cửa sổ máy ảo bị thanh taskbar che, kéo một góc cửa sổ vào trong để thu nhỏ. Emulator tự giữ đúng tỉ lệ màn hình điện thoại.

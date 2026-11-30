@@ -100,7 +100,7 @@ node scripts/seed-behavior-demo.js
 Sau khi seed:
 - Mở **Trang chủ** (`http://localhost:3000`): Xuất hiện ngay "Sản phẩm bạn đã xem" và "Gợi ý cho bạn".
 - Mở **Trang chi tiết** (`http://localhost:3000/post/:id`): Xuất hiện "Sản phẩm tương tự" và "Người xem sản phẩm này cũng xem".
-- Mở **Admin Portal** (`http://localhost:4001/admin/behavior-analytics`): Xem phễu chuyển đổi, CTR gợi ý và biểu đồ phân tích.
+- Mở **Admin Portal** (`http://localhost:4000/admin/behavior-analytics`): Xem phễu chuyển đổi, CTR gợi ý và biểu đồ phân tích.
 - Mở **Kênh người bán** (`http://localhost:3000/seller-channel`): Xem bảng hiệu quả & chuyển đổi sản phẩm của shop.
 
 ---
@@ -115,4 +115,4 @@ docker compose up --build
 
 - **Frontend**: http://localhost:3000
 - **Backend API**: http://localhost:4000
-- **Admin Portal**: http://localhost:4001
+- **Admin Portal**: http://localhost:4000 (trang admin do backend phục vụ: `/login`, `/admin/...`)

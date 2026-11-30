@@ -43,7 +43,6 @@ describe('A8 – secrets', () => {
 
   test('mã nguồn backend/admin không còn secret cố định', () => {
     const files = ['server.js', 'app.js', 'utils/b2c.js', 'utils/vnpay.js'].map((f) => path.join(ROOT, f));
-    files.push(path.join(ROOT, '..', 'admin', 'app.js'));
     for (const file of files) {
       const src = fs.readFileSync(file, 'utf8');
       expect(src).not.toMatch(/secret123|khoa-bi-mat-haihand|secret-key-vip-pro|BBZJECZFZLUQSVOBCVTQSPDPYQZKGUEB/);

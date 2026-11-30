@@ -55,27 +55,6 @@ services:
     networks:
       - haihand-network
 
-  admin:
-    build:
-      context: ./admin
-      dockerfile: Dockerfile
-    container_name: haihand-admin
-    restart: unless-stopped
-    ports:
-      - "4001:4001"
-    env_file:
-      - path: ./backend/.env
-        required: false
-    environment:
-      - PORT=4001
-      - HOST=0.0.0.0
-      - WDS_SOCKET_PORT=0
-      - NODE_ENV=development
-    depends_on:
-      - backend
-    networks:
-      - haihand-network
-
   analytics:
     build:
       context: ./analytics

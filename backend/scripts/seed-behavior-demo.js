@@ -286,7 +286,7 @@ async function seedDemoData() {
     console.log(`- Tài khoản Demo: demo_shopper@haihand.vn (ID: ${demoUserId})`);
     console.log(`- Anonymous ID: ${demoAnonId}`);
     console.log('- Xem giao diện gợi ý: http://localhost:3000 (HomePage, ProductDetailPage, CartPage, FavoritesPage)');
-    console.log('- Xem phân tích Admin: http://localhost:4001/admin/behavior-analytics');
+    console.log('- Xem phân tích Admin: http://localhost:4000/admin/behavior-analytics');
     console.log('- Xem hiệu quả Seller: http://localhost:3000/seller-channel');
     console.log('=============================================\n');
 

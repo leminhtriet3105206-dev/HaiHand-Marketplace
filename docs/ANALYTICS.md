@@ -15,7 +15,7 @@ MongoDB: analytics_events + orders + posts
   ──► MongoDB: analytics_daily, analytics_funnel, analytics_segments, analytics_cluster_profiles,
                analytics_cohorts, analytics_products, analytics_products_summary,
                analytics_search, analytics_heatmap, analytics_runs (user Mongo chỉ-ghi analytics_*)
-  ──► Admin Portal (/admin/analytics, Express + EJS + Chart.js, cổng 4001)
+  ──► Admin Portal (/admin/analytics, Express + EJS + Chart.js, do backend phục vụ ở cổng 4000)
   ──► Seller Channel (/seller-channel/analytics, GET /api/seller/analytics)
 ```
 

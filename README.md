@@ -1,138 +1,117 @@
 # HaiHand Marketplace
-.\Start-HaiHand-Mobile.ps1 
-Nền tảng thương mại điện tử đa người bán (Multi-Vendor C2C/B2C) đồ cũ & tái sử dụng hàng đầu tại Việt Nam, tích hợp trợ lý AI thông minh (Qwen3-VL, BGE-M3) và hệ thống gợi ý sản phẩm cá nhân hóa theo hành vi (Behavioral Recommendation Engine).
 
----
+Sàn thương mại điện tử nhiều người bán cho đồ cũ và đồ tái sử dụng tại Việt Nam: web cho người mua và người bán, trang quản trị, ứng dụng di động cho người mua, ví HaiPay, thanh toán VNPay, giao hàng GHN, trợ lý AI (chatbot, tìm kiếm bằng ảnh) và gợi ý sản phẩm theo hành vi.
 
-## 🏗️ Kiến Trúc Hệ Thống Gợi Ý & Phân Tích Hành Vi
+## Cấu trúc thư mục
 
 ```
-┌────────────────────────────────────────────────────────────────────────┐
-│                        TẦNG THU THẬP (TRACKING)                        │
-│  - Frontend analytics/legacyTracker.js: sendBeacon / keepalive         │
-│  - Đo Dwell Time qua visibilitychange (5s - 5 phút)                    │
-│  - Chống trùng Product View (30 phút / sản phẩm)                       │
-│  - Ghi nhận Server-Side cho cart_add, favorite_*, purchase             │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │
-                                    ▼ POST /api/track
-┌────────────────────────────────────────────────────────────────────────┐
-│                      TẦNG XỬ LÝ & PHÂN TÍCH HÀNH VI                    │
-│  - Lọc Bot / Crawler & Whitelist trường an toàn (bảo mật PII)          │
-│  - Loại bỏ hành vi tự xem sản phẩm của chính chủ shop                  │
-│  - Lưu trữ UserEvent (TTL Index tự động xóa sau 90 ngày)               │
-│  - Cập nhật tăng dần UserInterestProfile (Half-life decay 14 ngày)     │
-│  - Xây dựng ma trận tương quan Co-View (ProductCoView)                 │
-│  - Gộp danh tính (AnonymousId ➔ UserId) khi đăng nhập / đăng ký        │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                     ĐỘNG CƠ GỢI Ý LAI (HYBRID RECO)                    │
-│  Score = 0.40·ContentSim (Cosine textEmbedding / $vectorSearch)        │
-│        + 0.25·CategoryAffinity                                         │
-│        + 0.15·PriceFit (Khoảng giá Median ± IQR)                       │
-│        + 0.10·CoViewMatrix                                             │
-│        + 0.10·Popularity (soldCount, view 7 ngày) - AgePenalty         │
-│  Ràng buộc: CATALOG_VISIBLE, stockQuantity > 0, tối đa 2 sp / seller   │
-│  Cold-start: Tự động fallback sản phẩm trending 7 ngày + mới đăng      │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │
-         ┌──────────────────────────┼──────────────────────────┐
-         ▼                          ▼                          ▼
-┌──────────────────┐       ┌──────────────────┐       ┌──────────────────┐
-│ GIAO DIỆN MUA SẮM│       │   ADMIN PORTAL   │       │ KÊNH NGƯỜI BÁN   │
-│ - Sp bạn đã xem  │       │ - Phễu xem→giỏ→mua│      │ - Lượt xem sp    │
-│ - Gợi ý cho bạn  │       │ - CTR từng khối  │       │ - Lượt thêm giỏ  │
-│ - Sp tương tự    │       │ - Top sp xem     │       │ - Tỉ lệ chuyển   │
-│ - Khách cũng xem │       │ - Từ khóa tìm    │       │   đổi (CR)       │
-│ - Chatbot rerank │       │ - Phân bố ngành  │       │                  │
-└──────────────────┘       └──────────────────┘       └──────────────────┘
+HaiHand-Marketplace/
+├─ backend/                 # API Express + Socket.IO, cổng 4000; phục vụ luôn trang admin (EJS)
+│  ├─ server.js             # kết nối MongoDB + listen
+│  ├─ app.js                # tạo app, middleware, mount routes, socket
+│  ├─ routes/  controllers/  services/  models/  middleware/  socket/  utils/
+│  ├─ tracking/             # ghi sự kiện product analytics (eventSpec, trackServerEvent)
+│  ├─ views/  public/       # trang admin
+│  ├─ scripts/{migrations,seed,image-search,audit,dev}/   # xem backend/scripts/README.md
+│  └─ test/                 # Jest + node:test
+├─ frontend/                # React (create-react-app), cổng 3000
+│  └─ src/
+│     ├─ pages/{info,auth,buyer,seller,checkout,haipay}/
+│     ├─ components/{layout,auth,order,product,chat,common}/
+│     └─ analytics/  api/  context/  hooks/  config/  utils/
+├─ analytics/               # pipeline Python tổng hợp số liệu (+ event_spec.json)
+├─ mobile/                  # ứng dụng Expo / React Native cho người mua
+├─ docs/                    # tài liệu; docs/design/ (thiết kế), docs/tools/ (công cụ tạo báo cáo)
+├─ docker-compose.yml
+└─ package.json             # npm start: chạy frontend + backend cùng lúc
 ```
 
----
+`backend/tracking/` (Node, ghi sự kiện) và `analytics/` (Python, tổng hợp) là hai phần khác nhau. Frontend có hai tracker: `src/analytics/tracker.js` (product analytics, cần người dùng đồng ý) và `src/analytics/legacyTracker.js` (sự kiện hành vi cho gợi ý sản phẩm, chỉ gửi khi tracker mới cho phép; giữ danh sách "vừa xem" và lựa chọn tắt theo dõi).
 
-## 📁 Tracking và Analytics: hai thư mục khác nhau
+## Yêu cầu
 
-| Thư mục | Vai trò |
+- Node.js 22 (backend; image Docker `node:22-slim`), Node.js 20 trở lên cho frontend
+- Python 3.12 cho `analytics/` (không bắt buộc)
+- MongoDB; tìm kiếm vector (chatbot, tìm bằng ảnh) cần MongoDB Atlas có Vector Search
+- Tùy chọn: LM Studio (mô hình AI), Cloudinary (ảnh), tài khoản VNPay sandbox, GHN, Firebase, SMTP
+- Mobile: Android Studio + emulator, xem `mobile/README.md`
+
+## Biến môi trường
+
+| File | Dùng cho |
 |---|---|
-| `backend/tracking/` | Code Node ghi sự kiện: `eventSpec.js` (từ điển sự kiện, lọc thuộc tính) và `track.js` (`trackServerEvent`, ghi vào collection `analytics_events`). Dùng bởi `routes/track.js` và các route/controller ghi sự kiện phía server. |
-| `analytics/` (gốc repo) | Pipeline Python đọc dữ liệu sự kiện và tính số liệu, kèm `event_spec.json` (nguồn sự thật của từ điển sự kiện, `backend/tracking/eventSpec.js` đọc file này). |
-| `frontend/src/analytics/tracker.js` | Tracker product analytics (cần người dùng đồng ý) gửi `events[].name` tới `POST /api/track`. |
-| `frontend/src/analytics/legacyTracker.js` | Tracker hành vi cho gợi ý sản phẩm (`UserEvent`), chỉ gửi khi tracker mới cho phép; giữ danh sách "vừa xem" và lựa chọn tắt theo dõi. |
+| `backend/.env` (mẫu: `backend/.env.example`) | Backend, đồng thời được analytics trong Docker đọc |
+| `frontend/.env` | `REACT_APP_API_URL`, `REACT_APP_FIREBASE_*` |
+| `analytics/.env` (mẫu: `analytics/.env.example`) | Pipeline Python, ghi đè `backend/.env` |
 
----
+Backend tối thiểu cần `MONGO_URI`. Khi `NODE_ENV=production` bắt buộc có `JWT_SECRET`, `SESSION_SECRET`, `VNP_HASHSECRET`, `VNP_TMNCODE`; ở môi trường khác, thiếu các biến này thì backend dùng giá trị ngẫu nhiên tạm thời và in cảnh báo. Các nhóm biến khác: `CLOUDINARY_*`, `VNP_*`, `GHN_*` (và `SHIPPING_PROVIDER=mock` để thử không cần GHN), `FIREBASE_*`, `SMTP_*`/`EMAIL_*`, `LM_STUDIO_URL`, `AI_MODEL`, `EMBEDDING_MODEL`, `IMAGE_*`, `CORS_ORIGINS`, `FRONTEND_URL`, `COOKIE_SECURE`.
 
-## 🧩 Cấu trúc và quy ước frontend
+Không đưa file `.env` vào git.
 
-- `frontend/src/pages/`: `info/` (trang thông tin, chính sách), `auth/` (đăng nhập, đăng ký), `buyer/` (trang người mua), `seller/` (kênh người bán, đăng ký bán), `checkout/`, `haipay/` (ví HaiPay).
-- `frontend/src/components/`: `layout/` (AppHeader, AppFooter, nút đăng tin, chat nổi), `auth/` (RequireAuth, SellerProtectedRoute), `order/`, `product/`, `chat/`, `common/` (Button, Toast, ConfirmModal).
-- File mới có JSX dùng đuôi `.jsx`. File `.js` cũ giữ nguyên đuôi.
-- Test đặt cạnh file được test, tên `<Tên>.test.js(x)`. Chạy: `cd frontend && npm test -- --watchAll=false`.
+## Cài đặt và chạy (máy local)
 
----
+```powershell
+# Backend: http://localhost:4000 (trang admin: http://localhost:4000/login)
+cd backend
+npm ci
+npm start
 
-## 🚀 Danh Sách API Endpoints Mới
+# Frontend: http://localhost:3000
+cd frontend
+npm ci
+npm start
 
-### 1. Thu thập & Quản lý danh tính
-- `POST /api/track`: Tiếp nhận mảng tối đa 20 sự kiện từ client (hỗ trợ cả khách vãng lai `anonymousId` và người đăng nhập `userId`).
-- `POST /api/track/merge`: Gộp toàn bộ sự kiện và hồ sơ sở thích từ `anonymousId` sang `userId` khi đăng nhập hoặc đăng ký thành công.
-- `GET /api/track/status`: Kiểm tra trạng thái hoạt động của engine tracking.
+# Hoặc chạy cả hai từ thư mục gốc
+npm install
+npm start
+```
 
-### 2. Gợi ý sản phẩm
-- `GET /api/recommendations/recently-viewed`: "Sản phẩm bạn đã xem", trả về danh sách đã xem gần nhất, loại trừ hàng đã hết hoặc bị ẩn.
-- `GET /api/recommendations/for-you`: "Gợi ý cho bạn" theo thuật toán hybrid (nội dung embedding, danh mục, khoảng giá, co-view, độ thịnh hành).
-- `GET /api/recommendations/similar/:productId`: "Sản phẩm tương tự" tại trang chi tiết (vector search qua embedding, fallback cùng danh mục & giá ±30%).
-- `GET /api/recommendations/also-viewed/:productId`: "Người xem sản phẩm này cũng xem" dựa trên ma trận đồng xem `ProductCoView`.
+Analytics (Python):
 
-### 3. Phân tích & Quản trị
-- `GET /api/seller/analytics`: Dữ liệu phân tích hiệu quả dành riêng cho Seller (lượt xem, thêm giỏ, lượt mua, tỉ lệ chuyển đổi từng sản phẩm).
-- `GET /admin/behavior-analytics?days=7|30`: Bảng điều khiển phân tích hành vi dành cho Admin (phễu chuyển đổi, tỷ lệ CTR từng khối gợi ý, từ khóa tìm kiếm phổ biến và từ khóa 0 kết quả).
+```powershell
+cd analytics
+pip install -r requirements.txt
+python -m analytics.run --job all --since 60d
+```
 
----
+Mobile: chạy `.\mobile\scripts\Start-HaiHand-Mobile.ps1` từ thư mục gốc, hoặc `cd mobile && npm install && npx expo start`. Chi tiết trong `mobile/README.md`.
 
-## 🔒 Quyền Riêng Tư & Cơ Chế Opt-out
+## Chạy bằng Docker
 
-HaiHand tuân thủ nghiêm ngặt các nguyên tắc bảo vệ quyền riêng tư:
-1. **Không thu thập PII**: Tuyệt đối không lưu email, mật khẩu, số điện thoại, địa chỉ nhận hàng trong `UserEvent`.
-2. **Tự hủy dữ liệu (TTL 90 ngày)**: Mọi sự kiện hành vi được đánh index MongoDB TTL `{ createdAt: 1 }, { expireAfterSeconds: 7776000 }` tự động dọn dẹp sau 90 ngày.
-3. **Quyền từ chối thu thập (Opt-out)**:
-   - Người dùng có thể bật/tắt quyền thu thập hành vi bất cứ lúc nào tại trang **Chính sách bảo mật** (`/privacy`).
-   - Khi bật Opt-out, frontend dừng phát sinh mọi request `/api/track` và hệ thống chuyển sang gợi ý sản phẩm phổ biến chung.
+```powershell
+Copy-Item backend/.env.example backend/.env   # rồi điền MONGO_URI, JWT_SECRET, ...
+docker compose up --build                       # backend :4000, frontend :3000
+docker compose --profile analytics up -d analytics   # thêm pipeline analytics (tùy chọn)
+```
 
----
+Trang admin do backend phục vụ ở `http://localhost:4000`, không còn app admin riêng.
 
-## 🧪 Chạy Kiểm Thử (Tests) & Dữ Liệu Mẫu (Demo)
+## Chạy test
 
-### Chạy Unit Test Backend:
 ```powershell
 cd backend
-npx jest test/behaviorAndRecommendation.test.js test/trackApi.test.js
+npm test                      # Jest + node:test
+npm run test:integration      # cần MongoDB
+
+cd frontend
+npm test -- --watchAll=false
+
+cd analytics
+pytest
 ```
 
-### Sinh dữ liệu mẫu thử nghiệm (Demo Seeder):
-Script sinh dữ liệu mẫu gồm hàng trăm sự kiện hành vi, hồ sơ sở thích, ma trận co-view, lượt tìm kiếm và phễu chuyển đổi:
-```powershell
-cd backend
-node scripts/seed-behavior-demo.js
-```
+Quy ước frontend: file mới có JSX dùng đuôi `.jsx` (file `.js` cũ giữ nguyên); test đặt cạnh file được test, tên `<Tên>.test.js(x)`.
 
-Sau khi seed:
-- Mở **Trang chủ** (`http://localhost:3000`): Xuất hiện ngay "Sản phẩm bạn đã xem" và "Gợi ý cho bạn".
-- Mở **Trang chi tiết** (`http://localhost:3000/post/:id`): Xuất hiện "Sản phẩm tương tự" và "Người xem sản phẩm này cũng xem".
-- Mở **Admin Portal** (`http://localhost:4000/admin/behavior-analytics`): Xem phễu chuyển đổi, CTR gợi ý và biểu đồ phân tích.
-- Mở **Kênh người bán** (`http://localhost:3000/seller-channel`): Xem bảng hiệu quả & chuyển đổi sản phẩm của shop.
+## Tài liệu
 
----
-
-## 🐳 Khởi Chạy Bằng Docker
-
-```powershell
-Copy-Item backend/.env.example backend/.env
-# Điền MONGO_URI và JWT_SECRET trong backend/.env
-docker compose up --build
-```
-
-- **Frontend**: http://localhost:3000
-- **Backend API**: http://localhost:4000
-- **Admin Portal**: http://localhost:4000 (trang admin do backend phục vụ: `/login`, `/admin/...`)
+| Tài liệu | Nội dung |
+|---|---|
+| `docs/RECOMMENDATIONS.md` | Kiến trúc gợi ý và phân tích hành vi, API gợi ý, quyền riêng tư, dữ liệu demo |
+| `docs/ANALYTICS.md`, `analytics/README.md` | Product analytics: từ điển sự kiện, pipeline Python |
+| `backend/scripts/README.md` | Danh sách script và cách chạy |
+| `backend/scripts/image-search/IMAGE-ENN.md` | Chỉ mục vector cho tìm kiếm bằng ảnh |
+| `mobile/README.md` | Ứng dụng di động |
+| `docs/RESTRUCTURE_LOG.md` | Nhật ký tái cấu trúc thư mục (R0–R8), bảng đường dẫn cũ → mới |
+| `docs/FIX_LOG_*.md`, `FIX_MAIN_2911.md` | Nhật ký các đợt sửa lỗi |
+| `docs/design/` | Thiết kế giao diện (web, mobile, slide báo cáo) |
+| `docs/tools/` | Công cụ tạo báo cáo Word |

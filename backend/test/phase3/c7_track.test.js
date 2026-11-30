@@ -3,6 +3,7 @@
  * query tìm kiếm bị che PII; payment_success mang sessionId/anonymousId của lúc đặt hàng.
  */
 const request = require('supertest');
+const mongoose = require('mongoose');
 const express = require('express');
 const UserEvent = require('../../models/UserEvent');
 const trackRouter = require('../../routes/track');
@@ -10,6 +11,9 @@ const trackRouter = require('../../routes/track');
 describe('C7 – POST /api/track', () => {
   let app; let saved;
   beforeAll(() => {
+    // R2: routes/track.js cập nhật hồ sơ hành vi ở nền (setImmediate). Không có DB thì truy vấn chờ buffer 10s,
+    // log sau khi Jest đã kết thúc và làm `jest` thoát mã 1. Tắt buffer để truy vấn đó lỗi ngay trong lúc test.
+    mongoose.set('bufferCommands', false);
     app = express();
     app.use(express.json());
     app.use('/api', trackRouter);

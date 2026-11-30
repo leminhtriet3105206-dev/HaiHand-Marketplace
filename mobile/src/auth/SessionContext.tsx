@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { Platform } from 'react-native';
 
 import { ApiError, request, type User } from '../api/client';
+import { clearUserCaches } from '../data/cache';
 
 type Session = { user: User; token: string };
 type SessionValue = {
@@ -106,7 +107,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       login,
       register,
       refresh,
-      logout: () => commit(null),
+      logout: async () => { await commit(null); await clearUserCaches().catch(() => {}); },
     }}>
       {children}
     </SessionContext.Provider>

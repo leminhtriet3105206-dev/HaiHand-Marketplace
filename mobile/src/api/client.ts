@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
 import type { Product, User } from '../domain/models';
@@ -31,6 +32,19 @@ export type Order = {
   trackingCode?: string; shippingAddress?: Address; createdAt?: string;
 };
 export type Address = { _id?: string; fullName: string; phone: string; street: string; provinceId: number; provinceName: string; districtId: number; districtName: string; wardCode: string; wardName: string; isDefault?: boolean };
+
+// Server reachability, learned from real requests (no extra native module needed):
+// a network failure marks the app offline, any HTTP response marks it online again.
+let online = true;
+const listeners = new Set<() => void>();
+function setOnline(value: boolean) {
+  if (online === value) return;
+  online = value;
+  listeners.forEach((listener) => listener());
+}
+export function useOnline() {
+  return useSyncExternalStore((listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => online, () => true);
+}
 
 type RequestOptions = Omit<RequestInit, 'body'> & { body?: unknown; token?: string; timeoutMs?: number };
 
@@ -69,9 +83,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
     raw = await response.text();
+    setOnline(true);
   } catch (cause) {
     if (timedOut) throw new Error('Kết nối máy chủ quá lâu. Vui lòng thử lại.');
     if (signal?.aborted) throw cause;
+    setOnline(false);
     throw new Error(`Không kết nối được máy chủ ${API_URL}. Kiểm tra backend và địa chỉ API.`);
   } finally {
     if (timer) clearTimeout(timer);

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useCallback, useState, type ReactElement, type ReactNode, type Ref } from 'react';
+import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatPrice, productImage, productTitle, type Product } from '../api/client';
@@ -9,12 +9,13 @@ import { colors } from '../theme';
 import { Footer } from './Footer';
 import { Header } from './Header';
 
-export function Screen({ children, title, tab, scroll = true, right }: { children: ReactNode; title?: string; tab?: string; scroll?: boolean; right?: ReactNode }) {
+// scroll: true = ScrollView, false = padded View, 'list' = bare View for a FlatList (the list adds its own padding).
+export function Screen({ children, title, tab, scroll = true, right }: { children: ReactNode; title?: string; tab?: string; scroll?: boolean | 'list'; right?: ReactNode }) {
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
       <View style={s.frame}>
         {title && <Header title={title} right={right} />}
-        {scroll ? <ScrollView style={s.flex} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView> : <View style={[s.flex, s.content]}>{children}</View>}
+        {scroll === 'list' ? <View style={s.flex}>{children}</View> : scroll ? <ScrollView style={s.flex} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView> : <View style={[s.flex, s.content]}>{children}</View>}
         {tab && <Footer active={tab} />}
       </View>
     </SafeAreaView>
@@ -79,9 +80,23 @@ export function ProductGrid({ products, favorites, onFavorite }: { products: Pro
   return <View style={s.grid}>{products.map((product) => <ProductTile key={product._id} product={product} favorite={favorites?.includes(product._id)} onFavorite={onFavorite ? () => onFavorite(product._id) : undefined} />)}</View>;
 }
 
-export function ProductList({ products, favorites, onFavorite, header, footer, onEndReached, contentContainerStyle }: {
+// Pull-to-refresh: runs `load` and shows the native spinner until it settles.
+export function useRefresh(load: () => Promise<unknown>) {
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try { await load(); } finally { setRefreshing(false); }
+  }, [load]);
+  return { refreshing, onRefresh };
+}
+
+function refreshControl(refreshing?: boolean, onRefresh?: () => void) {
+  return onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} colors={[colors.orange]} tintColor={colors.orange} /> : undefined;
+}
+
+export function ProductList({ products, favorites, onFavorite, header, footer, onEndReached, contentContainerStyle, refreshing, onRefresh }: {
   products: Product[]; favorites?: string[]; onFavorite?: (id: string) => void; header?: ReactNode; footer?: ReactNode;
-  onEndReached?: () => void; contentContainerStyle?: StyleProp<ViewStyle>;
+  onEndReached?: () => void; contentContainerStyle?: StyleProp<ViewStyle>; refreshing?: boolean; onRefresh?: () => void;
 }) {
   return <FlatList
     data={products} numColumns={2} keyExtractor={(item) => item._id}
@@ -90,6 +105,24 @@ export function ProductList({ products, favorites, onFavorite, header, footer, o
     renderItem={({ item }) => <View style={s.listCell}><ProductTile product={item} style={s.listTile} favorite={favorites?.includes(item._id)} onFavorite={onFavorite ? () => onFavorite(item._id) : undefined} /></View>}
     onEndReached={onEndReached} onEndReachedThreshold={0.35}
     initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
+    refreshControl={refreshControl(refreshing, onRefresh)}
+    keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+  />;
+}
+
+// Generic vertical list: virtualized rows, header/empty/footer slots and optional pull-to-refresh.
+export function List<T>({ data, renderItem, keyExtractor, header, footer, empty, refreshing, onRefresh, contentContainerStyle, listRef, onContentSizeChange }: {
+  data: T[]; renderItem: (item: T, index: number) => ReactElement | null; keyExtractor: (item: T, index: number) => string;
+  header?: ReactNode; footer?: ReactNode; empty?: ReactNode; refreshing?: boolean; onRefresh?: () => void;
+  contentContainerStyle?: StyleProp<ViewStyle>; listRef?: Ref<FlatList<T>>; onContentSizeChange?: () => void;
+}) {
+  return <FlatList
+    ref={listRef} data={data} keyExtractor={keyExtractor} renderItem={({ item, index }) => renderItem(item, index)}
+    ListHeaderComponent={header ? <>{header}</> : undefined} ListFooterComponent={footer ? <>{footer}</> : undefined}
+    ListEmptyComponent={empty ? <>{empty}</> : undefined}
+    contentContainerStyle={[s.content, contentContainerStyle]} style={s.flex}
+    initialNumToRender={10} maxToRenderPerBatch={10} windowSize={9}
+    refreshControl={refreshControl(refreshing, onRefresh)} onContentSizeChange={onContentSizeChange}
     keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
   />;
 }

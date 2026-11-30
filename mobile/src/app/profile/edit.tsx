@@ -1,11 +1,12 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { imageUrl, request, type User } from '../../api/client';
 import { useSession } from '../../auth/SessionContext';
 import { Button, Field, Notice, Screen } from '../../components/ui';
+import { IMAGE_PRESETS, imageFormPart, prepareImage } from '../../media/prepareImage';
 import { colors } from '../../theme';
 
 export default function EditProfileScreen() {
@@ -27,7 +28,7 @@ export default function EditProfileScreen() {
   }, [user, token]);
 
   const pickAvatar = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.8 });
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 1 });
     if (!result.canceled) setAvatar(result.assets[0]);
   };
   const save = async () => {
@@ -37,8 +38,8 @@ export default function EditProfileScreen() {
       const form = new FormData();
       form.append('name', name.trim()); form.append('phone', phone.trim()); form.append('address', address.trim()); form.append('bio', bio.trim());
       if (avatar) {
-        if (Platform.OS === 'web' && avatar.file) form.append('avatar', avatar.file);
-        else form.append('avatar', { uri: avatar.uri, name: avatar.fileName || 'avatar.jpg', type: avatar.mimeType || 'image/jpeg' } as unknown as Blob);
+        const prepared = await prepareImage(avatar.uri, IMAGE_PRESETS.avatar);
+        form.append('avatar', await imageFormPart(prepared, 'avatar.jpg'));
       }
       await request(`/api/users/profile/${user._id}`, { method: 'PUT', token: token || undefined, body: form });
       await refresh();

@@ -37,6 +37,8 @@ export default function ExploreScreen() {
   const [error, setError] = useState('');
   const [moreError, setMoreError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const silentReload = useRef(false);
   const [submitted, setSubmitted] = useState({ search: params.search || '', category: params.category || '', location: '', sort: params.sort || 'newest', minPrice: '', maxPrice: '' });
   const moreRequest = useRef<AbortController | null>(null);
   const generation = useRef(0);
@@ -80,7 +82,11 @@ export default function ExploreScreen() {
     moreRequest.current?.abort();
     moreRequest.current = null;
     const timer = setTimeout(() => {
-      setLoading(true); setError(''); setMoreError(''); setLoadingMore(false); setProducts([]); setPage(1); setHasMore(false);
+      // Pull-to-refresh keeps the current products on screen while page 1 reloads.
+      const silent = silentReload.current;
+      silentReload.current = false;
+      if (!silent) { setLoading(true); setProducts([]); }
+      setError(''); setMoreError(''); setLoadingMore(false); setPage(1); setHasMore(false);
       void (async () => {
         let hasCache = false;
         try {
@@ -105,7 +111,7 @@ export default function ExploreScreen() {
             setError(hasCache ? `Đang hiển thị dữ liệu đã lưu. ${message}` : message);
           }
         } finally {
-          if (!controller.signal.aborted) setLoading(false);
+          if (!controller.signal.aborted) { setLoading(false); setRefreshing(false); }
         }
       })();
     }, 0);
@@ -149,8 +155,9 @@ export default function ExploreScreen() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Không cập nhật được yêu thích.'); }
   };
 
+  const refresh = () => { silentReload.current = true; setRefreshing(true); setRetry((value) => value + 1); };
   return <Screen title="Khám phá" tab="Khám phá" scroll={false}>
-    <ProductList products={products} favorites={favorites} onFavorite={toggleFavorite} onEndReached={() => void loadMore()} header={<>
+    <ProductList products={products} favorites={favorites} onFavorite={toggleFavorite} onEndReached={() => void loadMore()} refreshing={refreshing} onRefresh={refresh} header={<>
     <View style={s.searchBox}><Ionicons name="search-outline" size={20} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} onSubmitEditing={apply} returnKeyType="search" placeholder="Tìm sản phẩm..." placeholderTextColor={colors.muted} style={s.searchInput} /><Pressable onPress={() => router.push('/image-search')} accessibilityLabel="Tìm bằng ảnh"><Ionicons name="camera-outline" size={22} color={colors.muted} /></Pressable></View>
     <Text style={s.heading}>Danh mục</Text>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipRow}>

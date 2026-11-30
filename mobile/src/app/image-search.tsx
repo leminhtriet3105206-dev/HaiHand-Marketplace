@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
 import Constants from 'expo-constants';
 import * as ImagePicker from 'expo-image-picker';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -12,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { request, type Product } from '../api/client';
 import { Button, ProductGrid, Screen, Status } from '../components/ui';
 import { useForegroundEffect } from '../lifecycle/useForegroundEffect';
+import { IMAGE_PRESETS, prepareImage } from '../media/prepareImage';
 import { colors } from '../theme';
 
 function ImageScan({ uri, loading }: { uri: string; loading: boolean }) {
@@ -106,9 +106,7 @@ export default function ImageSearchScreen() {
     setCameraReady(false);
     setSelectedUri(uri); setProducts([]); setSearched(true); setLoading(true); setError('');
     try {
-      const context = ImageManipulator.manipulate(uri, { maxWidth: 1280, maxHeight: 1280 });
-      const image = await context.renderAsync();
-      const prepared = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.7, base64: true });
+      const prepared = await prepareImage(uri, IMAGE_PRESETS.search, { base64: true });
       if (!prepared.base64) throw new Error('Không đọc được ảnh đã chọn.');
       setSelectedUri(prepared.uri);
       const result = await request<{ products: Product[] }>('/api/image-search/search', {

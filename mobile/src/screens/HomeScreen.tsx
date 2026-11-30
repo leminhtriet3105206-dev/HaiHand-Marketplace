@@ -9,7 +9,8 @@ import { getViewedProductRecommendations } from '../api/recommendations';
 import { useSession } from '../auth/SessionContext';
 import { Footer } from '../components/Footer';
 import { HomeHeader } from '../components/Header';
-import { ProductList, ProductTile, Status } from '../components/ui';
+import { Notice, ProductList, ProductTile, Status, useRefresh } from '../components/ui';
+import { cacheFirst, staleMessage } from '../data/cache';
 import { useCategories } from '../data/useCategories';
 import { colors } from '../theme';
 
@@ -54,6 +55,7 @@ export default function HomeScreen() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [stale, setStale] = useState('');
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -61,22 +63,28 @@ export default function HomeScreen() {
   const moreRequest = useRef<AbortController | null>(null);
   const generation = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     const currentGeneration = ++generation.current;
     moreRequest.current?.abort();
     moreRequest.current = null;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError('');
     setLoadingMore(false);
     setMoreError('');
     setHasMore(false);
     try {
-      const posts = await request<Product[]>(`/api/posts${queryString({ page: 1, limit: PAGE_SIZE, sort: sortMode === 'all' ? undefined : sortMode })}`, { timeoutMs: 10000 });
+      const showPosts = (posts: Product[]) => {
+        if (currentGeneration !== generation.current) return;
+        setProducts(posts);
+        setPage(1);
+        setHasMore(posts.length === PAGE_SIZE);
+        setLoading(false);
+      };
+      const result = await cacheFirst(`home/${sortMode}`,
+        () => request<Product[]>(`/api/posts${queryString({ page: 1, limit: PAGE_SIZE, sort: sortMode === 'all' ? undefined : sortMode })}`, { timeoutMs: 10000 }),
+        showPosts);
       if (currentGeneration !== generation.current) return;
-      setProducts(posts);
-      setPage(1);
-      setHasMore(posts.length === PAGE_SIZE);
-      setLoading(false);
+      setStale(staleMessage(result));
       if (user && token) {
         const [saved, cart, unread] = await Promise.allSettled([
           request<Product[]>(`/api/users/favorites/${user._id}`, { token, timeoutMs: 10000 }),
@@ -100,6 +108,7 @@ export default function HomeScreen() {
   }, [user, token, sortMode]);
 
   useEffect(() => { const timer = setTimeout(() => { void load(); }, 0); return () => clearTimeout(timer); }, [load]);
+  const { refreshing, onRefresh } = useRefresh(useCallback(() => load(true), [load]));
 
   useFocusEffect(useCallback(() => {
     if (!ready) return;
@@ -149,8 +158,8 @@ export default function HomeScreen() {
 
   return <SafeAreaView style={s.safe} edges={['top', 'bottom']}><View style={s.page}>
     <HomeHeader query={query} onChangeQuery={setQuery} onSearch={search} cartCount={cartCount} unreadCount={unreadCount} />
-    #gọi component
-    <ProductList products={!loading && !error ? products : []} favorites={favorites} onFavorite={toggleFavorite} onEndReached={() => void loadMore()} contentContainerStyle={s.content} footer={
+    {/* gọi component */}
+    <ProductList products={!loading && !error ? products : []} favorites={favorites} onFavorite={toggleFavorite} onEndReached={() => void loadMore()} contentContainerStyle={s.content} refreshing={refreshing} onRefresh={() => void onRefresh()} footer={
       loadingMore ? <ActivityIndicator color={colors.orange} style={s.listFooter} /> : moreError ? <Pressable onPress={() => void loadMore(true)} style={s.listFooter}><Text style={s.more}>Tải thêm thất bại. Chạm để thử lại.</Text></Pressable> : null
     } header={<>
       <Pressable style={s.hero} onPress={() => router.push('/explore')}>
@@ -179,7 +188,8 @@ export default function HomeScreen() {
         <Pressable style={[s.chip, sortMode === 'price-asc' && s.chipSelected]} onPress={() => setSortMode('price-asc')}><Text style={s.chipText}>Giá tăng dần</Text></Pressable>
       </ScrollView>
       <View style={s.sectionHeading}><Text style={s.sectionTitle}>Gợi ý hôm nay</Text><Pressable onPress={() => router.push('/explore')}><Text style={s.more}>Xem tất cả  →</Text></Pressable></View>
-      <Status loading={loading} error={error} empty={!loading && !error && !products.length ? 'Chưa có sản phẩm nào.' : undefined} onRetry={load} />
+      {!!stale && <Notice>{stale}</Notice>}
+      <Status loading={loading} error={error} empty={!loading && !error && !products.length ? 'Chưa có sản phẩm nào.' : undefined} onRetry={() => void load()} />
     </>} />
     <Footer active="Trang chủ" />
   </View></SafeAreaView>;

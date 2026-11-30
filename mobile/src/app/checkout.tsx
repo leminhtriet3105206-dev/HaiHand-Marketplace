@@ -3,7 +3,7 @@ import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { formatPrice, request, type Address, type CartItem } from '../api/client';
+import { formatPrice, request, useOnline, type Address, type CartItem } from '../api/client';
 import { useSession } from '../auth/SessionContext';
 import { Button, Field, Notice, Screen, Status } from '../components/ui';
 import { emptyAddressDraft, readAddressDraft, writeAddressDraft } from '../data/addressDraft';
@@ -46,6 +46,7 @@ export default function CheckoutScreen() {
 function CheckoutForm() {
   const { ids } = useLocalSearchParams<{ ids?: string }>();
   const { user, token } = useSession();
+  const online = useOnline();
   const userId = user?._id;
   const [items, setItems] = useState<CartItem[]>([]);
   const [addresses, setAddresses] = useState<Address[]>([]);
@@ -228,6 +229,7 @@ function CheckoutForm() {
           {!!shippingError && <><Notice error>{shippingError}</Notice><Button title="Tính lại phí vận chuyển" secondary onPress={() => setQuoteRetry((count) => count + 1)} /></>}
         </View>
         {error && <Notice error>{error}</Notice>}
+        {!online && <Text style={s.offline}>Cần kết nối mạng để đặt hàng và thanh toán.</Text>}
         <Button title={busy ? 'Đang đặt hàng...' : 'Xác nhận đặt hàng'} onPress={checkout} disabled={busy || adding || !address || !items.length || shippingLoading || shippingFee === null} />
       </>}
     </>}
@@ -235,6 +237,7 @@ function CheckoutForm() {
 }
 
 const s = StyleSheet.create({
+  offline: { color: colors.red, fontSize: 13, textAlign: 'center', marginBottom: 8 },
   heading: { color: colors.text, fontSize: 16, fontWeight: '700', marginTop: 18, marginBottom: 8 }, row: { backgroundColor: colors.surface, borderRadius: 10, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 6 }, rowText: { color: colors.text, flex: 1 }, bold: { color: colors.text, fontWeight: '700', fontSize: 13 },
   muted: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 5 }, address: { backgroundColor: colors.surface, borderRadius: 11, borderWidth: 1, borderColor: colors.border, padding: 12, marginBottom: 7 }, addressActive: { borderColor: colors.orange },
   form: { backgroundColor: colors.surface, borderRadius: 12, padding: 13, marginTop: 8 }, label: { color: colors.text, fontWeight: '600', marginTop: 7 }, options: { gap: 7, paddingVertical: 9 }, option: { backgroundColor: '#F4ECE8', borderRadius: 16, paddingHorizontal: 10, minHeight: 34, justifyContent: 'center' }, optionText: { color: colors.text, fontSize: 12 },

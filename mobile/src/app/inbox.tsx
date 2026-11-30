@@ -5,7 +5,8 @@ import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 
 import { imageUrl, request, type Conversation } from '../api/client';
 import { useSession } from '../auth/SessionContext';
-import { Button, Screen, Status } from '../components/ui';
+import { Button, List, Notice, Screen, Status, useRefresh } from '../components/ui';
+import { cacheFirst, staleMessage } from '../data/cache';
 import { colors } from '../theme';
 
 export default function InboxScreen() {
@@ -14,30 +15,49 @@ export default function InboxScreen() {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const load = useCallback(async () => {
+  const [stale, setStale] = useState('');
+  const load = useCallback(async (silent = false) => {
     if (!user) return;
-    setLoading(true); setError('');
-    try { setThreads(await request<Conversation[]>(`/api/messages/conversations/${user._id}`, { token: token || undefined })); }
+    if (!silent) setLoading(true);
+    setError('');
+    try {
+      const result = await cacheFirst(`inbox/${user._id}`, () => request<Conversation[]>(`/api/messages/conversations/${user._id}`, { token: token || undefined }),
+        (data) => { setThreads(data); setLoading(false); });
+      setStale(staleMessage(result));
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Không tải được hộp thư.'); }
     finally { setLoading(false); }
   }, [user, token]);
+  const { refreshing, onRefresh } = useRefresh(useCallback(() => load(true), [load]));
   useEffect(() => { const timer = setTimeout(() => { void load(); }, 0); return () => clearTimeout(timer); }, [load]);
   const visible = threads.filter((item) => item.otherUser?.name?.toLowerCase().includes(query.trim().toLowerCase()));
-  return <Screen title="Tin nhắn">
-    <Pressable style={s.aiThread} onPress={() => router.push('/chatbot')} accessibilityRole="button" accessibilityLabel="Mở trợ lý HaiHand AI">
-      <View style={s.aiAvatar}><Ionicons name="sparkles" size={24} color={colors.orange} /></View>
-      <View style={s.copy}><Text style={s.name}>Trợ lý HaiHand AI</Text><Text style={s.preview} numberOfLines={1}>Hỏi đáp và tìm sản phẩm cùng AI</Text></View>
-      <View style={s.pin}><Ionicons name="pin" size={16} color={colors.orange} /><Ionicons name="chevron-forward" size={18} color={colors.muted} /></View>
-    </Pressable>
-    {!user ? <View style={s.guest}><Text style={s.muted}>Đăng nhập để xem và gửi tin nhắn.</Text><Button title="Đăng nhập" onPress={() => router.push('/login')} /></View> : <>
-      <View style={s.search}><Ionicons name="search-outline" size={20} color={colors.muted} /><TextInput value={query} onChangeText={setQuery} placeholder="Tìm cuộc trò chuyện" placeholderTextColor={colors.muted} style={s.input} /></View>
-      <Status loading={loading} error={error} empty={!loading && !error && !visible.length ? 'Chưa có cuộc trò chuyện nào.' : undefined} onRetry={load} />
-      {!loading && !error && visible.map((item) => <Pressable key={item.otherUser._id} style={s.thread} onPress={() => router.push({ pathname: '/chat/[userId]', params: { userId: item.otherUser._id, name: item.otherUser.name } })}>
+  const aiThread = <Pressable style={s.aiThread} onPress={() => router.push('/chatbot')} accessibilityRole="button" accessibilityLabel="Mở trợ lý HaiHand AI">
+    <View style={s.aiAvatar}><Ionicons name="sparkles" size={24} color={colors.orange} /></View>
+    <View style={s.copy}><Text style={s.name}>Trợ lý HaiHand AI</Text><Text style={s.preview} numberOfLines={1}>Hỏi đáp và tìm sản phẩm cùng AI</Text></View>
+    <View style={s.pin}><Ionicons name="pin" size={16} color={colors.orange} /><Ionicons name="chevron-forward" size={18} color={colors.muted} /></View>
+  </Pressable>;
+  if (!user) return <Screen title="Tin nhắn">
+    {aiThread}
+    <View style={s.guest}><Text style={s.muted}>Đăng nhập để xem và gửi tin nhắn.</Text><Button title="Đăng nhập" onPress={() => router.push('/login')} /></View>
+  </Screen>;
+  return <Screen title="Tin nhắn" scroll="list">
+    <List
+      data={!loading && !error ? visible : []}
+      keyExtractor={(item) => item.otherUser._id}
+      refreshing={refreshing} onRefresh={() => void onRefresh()}
+      header={<>
+        {aiThread}
+        <View style={s.search}><Ionicons name="search-outline" size={20} color={colors.muted} /><TextInput value={query} onChangeText={setQuery} placeholder="Tìm cuộc trò chuyện" placeholderTextColor={colors.muted} style={s.input} /></View>
+        {!!stale && <Notice>{stale}</Notice>}
+        <Status loading={loading} error={error} onRetry={() => void load()} />
+      </>}
+      empty={!loading && !error ? <Status empty="Chưa có cuộc trò chuyện nào." /> : null}
+      renderItem={(item) => <Pressable style={s.thread} onPress={() => router.push({ pathname: '/chat/[userId]', params: { userId: item.otherUser._id, name: item.otherUser.name } })}>
         {imageUrl(item.otherUser.avatar) ? <Image source={{ uri: imageUrl(item.otherUser.avatar) }} style={s.avatar} /> : <View style={s.avatarFallback}><Ionicons name="person" size={23} color={colors.orange} /></View>}
         <View style={s.copy}><Text style={s.name}>{item.otherUser.name}</Text><Text style={s.preview} numberOfLines={1}>{item.lastMessage?.content || (item.lastMessage?.images?.length ? 'Hình ảnh' : 'Tin nhắn mới')}</Text></View>
         <View style={s.meta}><Text style={s.time}>{item.timestamp ? new Date(item.timestamp).toLocaleDateString('vi-VN') : ''}</Text>{item.unreadCount > 0 && <Text style={s.badge}>{item.unreadCount}</Text>}</View>
-      </Pressable>)}
-    </>}
+      </Pressable>}
+    />
   </Screen>;
 }
 

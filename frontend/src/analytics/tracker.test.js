@@ -5,7 +5,7 @@ import {
   getConsent,
   getAnalyticsIds,
   __resetTrackerForTests
-} from '../tracker';
+} from './tracker';
 
 describe('PHASE 2 - Frontend Analytics Tracker', () => {
   beforeEach(() => {

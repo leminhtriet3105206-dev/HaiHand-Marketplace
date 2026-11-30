@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { AppHeader } from '../components/AppHeader';
 import { AppFooter } from '../components/AppFooter';
-import { isTrackingOptedOut, setTrackingOptOut } from '../utils/tracker';
+import { isTrackingOptedOut, setTrackingOptOut } from '../analytics/legacyTracker';
 
 const PrivacyPage = () => {
   const [optedOut, setOptedOut] = useState(() => isTrackingOptedOut());

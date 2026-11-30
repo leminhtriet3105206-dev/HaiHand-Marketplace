@@ -1,3 +1,9 @@
+// R6 (RESTRUCTURE): tracker cũ (trước là src/utils/tracker.js), giữ lại theo quyết định ở R6.
+// Vai trò: gửi sự kiện hành vi (product_view, product_dwell, recommendation_*, chat_product_click)
+// vào POST /api/track dạng legacy (type) -> collection UserEvent, là đầu vào của gợi ý sản phẩm
+// (behaviorAnalysisService, recommendationService). Chỉ gửi khi tracker mới cho phép (isTrackingAllowed, C7).
+// Ngoài ra giữ danh sách "vừa xem" trong localStorage và lựa chọn tắt theo dõi ở trang Privacy.
+// Product analytics (collection analytics_events) dùng ./tracker.js.
 /**
  * User Behavioral Tracker
  * HaiHand Marketplace
@@ -5,7 +11,7 @@
  */
 
 import axiosClient from '../api/axiosClient';
-import { isTrackingAllowed } from '../analytics/tracker';
+import { isTrackingAllowed } from './tracker';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
 const TRACK_ENDPOINT = `${API_URL}/api/track`;

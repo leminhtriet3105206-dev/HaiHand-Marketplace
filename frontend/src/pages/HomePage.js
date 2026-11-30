@@ -6,7 +6,7 @@ import { AppFooter } from '../components/AppFooter';
 import { ProductCard } from '../components/ProductCard';
 import { RecommendationSection } from '../components/RecommendationSection';
 import { mapPostToProductCard } from '../utils/productMapper';
-import { trackEvent, getLocalRecentlyViewed } from '../utils/tracker';
+import { trackEvent, getLocalRecentlyViewed } from '../analytics/legacyTracker';
 import { track as trackAnalytics } from '../analytics/tracker';
 import { Button } from '../components/Button';
 import { useToast } from '../components/Toast';

@@ -9,7 +9,7 @@ import {
   trackProductView,
   startProductDwellTracker,
   trackEvent
-} from '../utils/tracker';
+} from '../analytics/legacyTracker';
 import { track as trackAnalytics } from '../analytics/tracker';
 import axiosClient from '../api/axiosClient';
 

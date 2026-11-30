@@ -7,7 +7,7 @@ import {
   getLocalRecentlyViewed,
   trackRecommendationImpression,
   trackRecommendationClick
-} from '../utils/tracker';
+} from '../analytics/legacyTracker';
 
 const ProductSkeleton = () => (
   <div className="bg-white border border-[#E7E5E4] rounded-lg p-3 animate-pulse">

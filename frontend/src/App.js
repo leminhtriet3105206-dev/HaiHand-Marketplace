@@ -43,19 +43,19 @@ import SellerMessages from './pages/seller/SellerMessages';
 import ConsentBanner from './analytics/ConsentBanner';
 import usePageViews from './analytics/usePageViews';
 
-import TermsPage from './pages/TermsPage';
-import PrivacyPage from './pages/PrivacyPage';
-import HelpCenterPage from './pages/HelpCenterPage';
-import SafeBuyingGuidePage from './pages/SafeBuyingGuidePage';
-import DisputeResolutionPage from './pages/DisputeResolutionPage';
-import FAQPage from './pages/FAQPage';
-import AboutPage from './pages/AboutPage';
-import CareersPage from './pages/CareersPage';
-import CommunityStandardsPage from './pages/CommunityStandardsPage';
+import TermsPage from './pages/info/TermsPage';
+import PrivacyPage from './pages/info/PrivacyPage';
+import HelpCenterPage from './pages/info/HelpCenterPage';
+import SafeBuyingGuidePage from './pages/info/SafeBuyingGuidePage';
+import DisputeResolutionPage from './pages/info/DisputeResolutionPage';
+import FAQPage from './pages/info/FAQPage';
+import AboutPage from './pages/info/AboutPage';
+import CareersPage from './pages/info/CareersPage';
+import CommunityStandardsPage from './pages/info/CommunityStandardsPage';
 import { AuthProvider } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
-import EnvironmentalImpactPage from './pages/EnvironmentalImpactPage';
-import FeeStructurePage from './pages/FeeStructurePage';
+import EnvironmentalImpactPage from './pages/info/EnvironmentalImpactPage';
+import FeeStructurePage from './pages/info/FeeStructurePage';
 
 function App() {
   return (

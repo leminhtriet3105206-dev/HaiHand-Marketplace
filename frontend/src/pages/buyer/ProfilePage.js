@@ -6,7 +6,7 @@ import { AppHeader } from '../../components/layout/AppHeader';
 import { AppFooter } from '../../components/layout/AppFooter';
 import { useToast } from '../../components/Toast';
 import { getConsent, setConsent, isDoNotTrackEnabled } from '../../analytics/tracker';
-import OrderDetailModal from '../../components/OrderDetailModal';
+import OrderDetailModal from '../../components/order/OrderDetailModal';
 
 export default function ProfilePage() {
   const toast = useToast();

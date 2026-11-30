@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';
 import { useToast } from '../../components/Toast';
 import { useConfirm } from '../../components/ConfirmModal';
-import OrderDetailModal from '../../components/OrderDetailModal';
+import OrderDetailModal from '../../components/order/OrderDetailModal';
 import { getImageUrl } from '../../utils/imageUrl';
 
 const ORDER_TABS = [

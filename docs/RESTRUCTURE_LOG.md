@@ -100,3 +100,30 @@ Patch không làm được "gỡ khỏi git mà giữ file", nên phần này l�
 | Backend 4000: `GET /api/posts`, Socket.IO handshake, `/login`; admin 4001 `/login` | 200 / OK / 200 / 200 | 200 / OK / 200 / 200 |
 
 Sau khi build, `frontend/build/` không còn hiện trong `git status` (đã bị ignore).
+
+## R2 – Gom test (2026-11-30)
+
+### Việc đã làm
+
+| Commit | Thay đổi |
+|---|---|
+| `refactor(R2): move root test files into backend/test/` | `git mv` `phase0_infra.test.js`, `shippingController.test.js`, `webhook.test.js` từ `backend/` vào `backend/test/`. Chỉ sửa đường dẫn `require`/`jest.mock`/`jest.requireActual` (`./x` → `../x`, `./test/phase2/…` → `./phase2/…`) và đường dẫn trong script test. |
+| `refactor(R2): npm test runs every test/**/*.test.js` | `backend/package.json`: `test` = `npm run test:jest && npm run test:node`; `test:jest` = `jest --runInBand` với cấu hình `jest` (`testMatch: <rootDir>/test/**/*.test.js`, bỏ qua 3 file `node:test`); `test:node` = `chatbotRelevance`, `password`, `imageEnn`; `test:integration` = `node test/messageForward.integration.js`. `test:image` giữ nguyên. `test/phase3/c8_testScript.test.js` viết lại để kiểm tra cấu trúc mới: không còn `*.test.js` ở gốc, mỗi file `test/**/*.test.js` chạy đúng một lần (Jest hoặc `test:node`). |
+| `test(R2): c7_track disables mongoose buffering so Jest exits 0` | Sửa lỗi có sẵn ghi ở R0: `routes/track.js` cập nhật hồ sơ hành vi ở nền, không có DB thì chờ buffer 10s rồi log sau khi Jest kết thúc, làm `jest` thoát mã 1 và `npm test` không chạy tới `node --test`. Chỉ sửa test (`mongoose.set('bufferCommands', false)` trong `c7_track.test.js`), không đụng code app. |
+
+File test mới thêm vào `test/` sau này sẽ tự được Jest chạy, không cần sửa script. File dùng `node:test` thì phải thêm vào `test:node` và vào `testPathIgnorePatterns` (test C8 sẽ báo nếu quên).
+
+### Số test
+
+| | Trước R2 | Sau R2 |
+|---|---|---|
+| Jest | 42 suite, 242 test, thoát mã 1 | 42 suite, 244 test, thoát mã 0 (C8 từ 1 thành 3 test) |
+| `node --test` | 26 (chỉ chạy được khi gọi riêng) | 26, chạy trong `npm test` |
+| `npm test` | Thoát mã 1 | Thoát mã 0 |
+
+### Ghi chú
+
+- `test/messageForward.integration.js` cần MongoDB thật (`MONGO_URI` trong `backend/.env`) và backend đang chạy ở cổng 4000, nên tách thành `npm run test:integration`, không nằm trong `npm test`. Chưa chạy được ở đây (không có DB).
+- 4 suite cần app `admin/` (`analyticsAdminPhase5`, `phase1/a2_adminAppWithdraw`, `phase1/a3_adminLogin`, `phase3/c2_admin`) vẫn chạy trong `npm test`, với điều kiện đã `npm ci` trong `admin/`. Không đánh dấu skip; R4 sẽ quyết định khi gộp admin.
+- Jest vẫn in "did not exit one second after the test run" (còn timer/kết nối mở) nhưng thoát mã 0. Không sửa ở R2.
+- `dump-routes` giống hệt `docs/routes.before.txt`. Không đụng frontend và analytics nên không chạy lại build và pytest.

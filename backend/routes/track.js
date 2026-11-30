@@ -7,7 +7,7 @@ const AnalyticsEvent = require('../models/AnalyticsEvent');
 const { Product, Post } = require('../models/Product');
 const { resolveUserIdentity, requireVerifiedUser } = require('../middleware/trackAuth');
 const { optionalJwtAuth } = require('../middleware/auth');
-const { isAllowedEvent, sanitizeEventProps } = require('../analytics/eventSpec');
+const { isAllowedEvent, sanitizeEventProps } = require('../tracking/eventSpec');
 const {
   updateProfileIncremental,
   updateCoViewMatrix,

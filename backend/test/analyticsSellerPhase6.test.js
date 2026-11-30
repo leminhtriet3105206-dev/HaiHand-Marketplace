@@ -35,7 +35,7 @@ jest.mock('../models/User', () => ({}));
 jest.mock('../models/Order', () => ({}));
 jest.mock('../services/imageEmbeddingService', () => ({ indexProductImage: jest.fn() }));
 jest.mock('../services/shipping', () => ({}));
-jest.mock('../analytics/track', () => ({ trackServerEvent: jest.fn() }));
+jest.mock('../tracking/track', () => ({ trackServerEvent: jest.fn() }));
 
 const createSellerRouter = require('../routes/seller');
 

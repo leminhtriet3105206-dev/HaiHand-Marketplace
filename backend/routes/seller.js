@@ -13,7 +13,7 @@ const {
 } = require('../utils/b2c');
 const shippingService = require('../services/shipping');
 const { pickAddressFields, formatAddress, isCompleteAddress } = require('../models/schemas/Address');
-const { trackServerEvent } = require('../analytics/track');
+const { trackServerEvent } = require('../tracking/track');
 const { feePercentFromSetting, orderSellerReceive } = require('../utils/fees');
 const { checkPrice, checkStock } = require('../utils/productInput');
 const { contentChanged, isAutoApproveOn, statusAfterSellerEdit, sellerVisibility } = require('../utils/productModeration');

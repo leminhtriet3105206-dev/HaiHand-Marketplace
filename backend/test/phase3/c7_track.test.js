@@ -51,7 +51,7 @@ describe('C7 – payment_success mang id phiên analytics', () => {
   test('PaymentSession lưu và settle truyền sessionId/anonymousId', async () => {
     jest.resetModules();
     const calls = [];
-    jest.doMock('../../analytics/track', () => ({ trackServerEvent: jest.fn(async (name, opts) => { calls.push([name, opts]); }) }));
+    jest.doMock('../../tracking/track', () => ({ trackServerEvent: jest.fn(async (name, opts) => { calls.push([name, opts]); }) }));
     const { fakes, resetAll } = require('../phase2/harness');
     const { seedBasics, seedProduct } = require('../phase2/helpers');
     const { settlePaymentSession } = require('../../controllers/checkoutController');

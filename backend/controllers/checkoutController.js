@@ -13,7 +13,7 @@ const { addAddressToUser } = require('../routes/address');
 const { productOwnerId, displayProductName, orderSellerId, CATALOG_VISIBLE } = require('../utils/b2c');
 const { buildVnpayPaymentUrl, normalizeIp } = require('../utils/vnpay');
 const { recordServerEvent } = require('../services/behaviorAnalysisService');
-const { trackServerEvent } = require('../analytics/track');
+const { trackServerEvent } = require('../tracking/track');
 const { getPlatformFeePercent, computeOrderFees, orderSellerReceive } = require('../utils/fees');
 
 const PAYMENT_METHODS = ['COD', 'VNPAY', 'HAIPAY'];

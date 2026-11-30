@@ -22,7 +22,7 @@ jest.mock('../services/recommendationService', () => ({
 const AnalyticsEvent = require('../models/AnalyticsEvent');
 const User = require('../models/User');
 const trackRouter = require('../routes/track');
-const { trackServerEvent } = require('../analytics/track');
+const { trackServerEvent } = require('../tracking/track');
 
 const NORMAL_USER_ID = new mongoose.Types.ObjectId().toString();
 const ADMIN_USER_ID = new mongoose.Types.ObjectId().toString();

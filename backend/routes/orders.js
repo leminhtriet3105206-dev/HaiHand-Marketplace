@@ -6,7 +6,7 @@ const { protect } = require('../middleware/auth');
 const { canonicalStatus, orderBuyerId, orderSellerId } = require('../utils/b2c');
 const { cancelOrder, transitionOrder, OrderError } = require('../services/orderService');
 const { processCheckout } = require('../controllers/checkoutController');
-const { trackServerEvent } = require('../analytics/track');
+const { trackServerEvent } = require('../tracking/track');
 
 module.exports = function createOrdersRouter() {
   const router = express.Router();

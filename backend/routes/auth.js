@@ -4,7 +4,7 @@ const express = require('express');
 const User = require('../models/User');
 const { sanitizeUser, signUserToken } = require('../utils/b2c');
 const { isHash, verifyPassword, hashPassword } = require('../utils/password');
-const { trackServerEvent } = require('../analytics/track');
+const { trackServerEvent } = require('../tracking/track');
 const { mergeUserIdentity } = require('../services/behaviorAnalysisService');
 
 const otpService = require('../utils/otpService');

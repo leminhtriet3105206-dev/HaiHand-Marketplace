@@ -12,7 +12,7 @@ const Transaction = require('../models/Transaction');
 const PaymentSession = require('../models/PaymentSession');
 const { settlePaymentSession } = require('../controllers/checkoutController');
 const { buildVnpayPaymentUrl: buildSignedVnpayPaymentUrl, formatVnpayDate, verifyVnpayChecksumStrict } = require('../utils/vnpay');
-const { trackServerEvent } = require('../analytics/track');
+const { trackServerEvent } = require('../tracking/track');
 
 module.exports = function createPaymentsRouter() {
   const router = express.Router();

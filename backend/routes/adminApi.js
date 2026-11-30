@@ -12,7 +12,7 @@ const { PENDING_PRODUCT_STATUSES, DELETED_PRODUCT_STATUSES, canonicalStatus, ord
 const { cancelOrder, transitionOrder, refundEscrow, releaseEscrow, OrderError } = require('../services/orderService');
 const { feePercentFromSetting, orderPlatformFee, orderCommissionRate, platformFeeExpr } = require('../utils/fees');
 const { isHash, verifyPassword, hashPassword } = require('../utils/password');
-const { trackServerEvent } = require('../analytics/track');
+const { trackServerEvent } = require('../tracking/track');
 const Revenue = require('../models/Revenue');
 const { requireAdmin, requireAdminJWT } = require('../middleware/adminGuards');
 

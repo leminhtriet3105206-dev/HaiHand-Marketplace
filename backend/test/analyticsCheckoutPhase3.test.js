@@ -12,9 +12,9 @@ jest.mock('../services/shipping', () => ({
   quotePackage: jest.fn(async () => ({ fee: 30000, provider: 'mock', carrier: 'Mock' })),
   createShipmentForOrder: jest.fn(async () => ({ provider: 'mock', carrier: 'Mock', trackingCode: 'MOCK1' }))
 }));
-jest.mock('../analytics/track', () => ({ trackServerEvent: jest.fn() }));
+jest.mock('../tracking/track', () => ({ trackServerEvent: jest.fn() }));
 
-const { trackServerEvent } = require('../analytics/track');
+const { trackServerEvent } = require('../tracking/track');
 const { app, fakes, tokenFor, resetAll } = require('./phase2/harness');
 const { seedBasics, seedProduct } = require('./phase2/helpers');
 

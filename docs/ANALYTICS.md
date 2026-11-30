@@ -23,7 +23,7 @@ MongoDB: analytics_events + orders + posts
 
 ## 2. Từ điển sự kiện (`analytics/event_spec.json`)
 
-Nguồn sự thật duy nhất tại `analytics/event_spec.json`, đồng bộ với `backend/analytics/eventSpec.js` và `analytics/analytics/event_spec.py`.
+Nguồn sự thật duy nhất tại `analytics/event_spec.json`, đồng bộ với `backend/tracking/eventSpec.js` và `analytics/analytics/event_spec.py`.
 
 | Event | Nguồn | Props cho phép |
 |---|---|---|
@@ -134,5 +134,5 @@ db.createUser({
 ## 7. Cách thêm một sự kiện mới (3 bước)
 
 1. Thêm định nghĩa event (tên, `source`, danh sách `props` và giới hạn kiểu/độ dài) vào `analytics/event_spec.json`.
-2. Gọi `track('ten_su_kien', { ...props })` từ frontend (`src/analytics/tracker.js`) hoặc `trackServerEvent('ten_su_kien', ...)` từ backend controller (`backend/analytics/track.js`).
+2. Gọi `track('ten_su_kien', { ...props })` từ frontend (`src/analytics/tracker.js`) hoặc `trackServerEvent('ten_su_kien', ...)` từ backend controller (`backend/tracking/track.js`).
 3. Cập nhật job xử lý tương ứng trong `analytics/analytics/jobs/` (nếu cần tổng hợp chỉ số mới) và chạy lại `pytest`.

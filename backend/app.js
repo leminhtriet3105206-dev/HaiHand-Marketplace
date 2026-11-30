@@ -71,6 +71,7 @@ const trackRouter = require('./routes/track');
 const { trackServerEvent } = require('./analytics/track');
 const recommendationsRouter = require('./routes/recommendations');
 const createAdminPortalRouter = require('./routes/adminPortal');
+const createOrdersRouter = require('./routes/orders');
 const createAuthRouter = require('./routes/auth');
 const createUsersRouter = require('./routes/users');
 const createCartRouter = require('./routes/cart');
@@ -995,17 +996,7 @@ app.put('/api/posts/:id', protectStrict, loadManageableProduct, upload.array('im
 });
 
 app.use(createPaymentsRouter());
-// ==========================================
-// CHECKOUT CONTROLLER (POST /api/users/:userId/checkout & /api/checkout)
-// ==========================================
-app.post('/api/users/:userId/checkout', protect, (req, res, next) => {
-  if (!req.user._id.equals(req.params.userId) && req.user.role !== 'Admin') {
-    return res.status(403).json({ message: 'Không thể tiến hành đặt hàng thay cho tài khoản khác' });
-  }
-  req.body.userId = req.params.userId;
-  return processCheckout(req, res, next);
-});
-
+app.use(createOrdersRouter());
 app.use(createReviewsRouter());
 app.use(createNotificationsRouter());
 
@@ -1015,125 +1006,8 @@ app.use(createReportsRouter({ sendAdminNotification }));
 
 
 
-app.get('/api/orders/seller/:sellerId', protect, async (req, res) => {
-  try {
-    const sellerId = req.params.sellerId;
-    const isOwner = req.user._id.equals
-      ? req.user._id.equals(sellerId)
-      : req.user._id.toString() === sellerId.toString();
-    const isAdmin = req.user.role === 'Admin';
-
-    if (!isOwner && !isAdmin) {
-      return res.status(403).json({ error: 'Bạn không có quyền xem đơn hàng của Shop này' });
-    }
-
-    const orders = await Order.find({ $or: [{ seller: sellerId }, { sellerId }] })
-      .populate('buyer buyerId', 'name email phone address')
-      .populate('items', 'title name price images image')
-      .sort({ createdAt: -1 });
-    res.status(200).json(orders);
-  } catch (error) { res.status(500).json({ error: 'Lỗi lấy đơn hàng của người bán' }); }
-});
 
 
-app.put('/api/orders/:orderId/confirm', protect, async (req, res) => {
-  try {
-    const order = await Order.findById(req.params.orderId);
-    if (!order) return res.status(404).json({ message: 'Không tìm thấy đơn hàng' });
-
-    const isAdmin = req.user.role === 'Admin';
-    const isSellerOwner = String(orderSellerId(order)) === String(req.user._id);
-    if (!isSellerOwner && !isAdmin) {
-      return res.status(403).json({ message: 'Đơn hàng này không thuộc Shop của bạn' });
-    }
-
-    // B4: Pending -> Processing qua transitionOrder (chỉ COD hoặc đã escrow); thông báo gửi đúng người mua
-    const updated = await transitionOrder(order._id, 'Processing', { role: isSellerOwner ? 'seller' : 'admin', userId: req.user._id });
-    res.status(200).json({ message: 'Đã xác nhận đơn hàng!', order: updated });
-  } catch (error) {
-    if (error instanceof OrderError) return res.status(error.status).json({ message: error.message, code: error.code });
-    res.status(500).json({ message: 'Lỗi xác nhận đơn' });
-  }
-});
-
-
-app.put('/api/orders/:orderId/cancel', protect, async (req, res) => {
-  try {
-    const order = await Order.findById(req.params.orderId);
-    if (!order) return res.status(404).json({ message: 'Không tìm thấy đơn hàng' });
-
-    // B3: hủy đơn qua orderService.cancelOrder (cổng nguyên tử, hoàn tiền 1 lần, trả kho khi đã trừ)
-    const uid = req.user._id;
-    let role = null;
-    if (req.user.role === 'Admin') role = 'admin';
-    else if (String(orderBuyerId(order)) === String(uid)) role = 'buyer';
-    else if (String(orderSellerId(order)) === String(uid)) role = 'seller';
-    if (!role) return res.status(403).json({ message: 'Bạn không có quyền hủy đơn hàng này' });
-
-    const result = await cancelOrder(order._id, { by: { role, userId: uid }, reason: req.body && req.body.reason });
-
-    trackServerEvent('order_cancelled', {
-      userId: orderBuyerId(order),
-      props: { orderId: order._id, by: role }
-    });
-
-    res.status(200).json({
-      message: '✅ Đã hủy đơn, hoàn tiền vào ví (nếu có) và trả hàng lại vào kho thành công!',
-      refunded: result.refunded,
-      order: result.order
-    });
-  } catch (error) {
-    if (error instanceof OrderError) return res.status(error.status).json({ message: error.message, code: error.code });
-    console.error("Lỗi hủy đơn:", error);
-    res.status(500).json({ message: 'Lỗi hệ thống khi hủy đơn' });
-  }
-});
-
-
-app.put('/api/orders/:orderId/receive', protect, async (req, res) => {
-  try {
-    const order = await Order.findById(req.params.orderId);
-    if (!order) return res.status(404).json({ message: 'Không tìm thấy đơn hàng' });
-
-    const isAdmin = req.user.role === 'Admin';
-    const isBuyerOwner = String(orderBuyerId(order)) === String(req.user._id);
-    if (!isBuyerOwner && !isAdmin) {
-      return res.status(403).json({ message: 'Bạn không phải là người mua của đơn hàng này' });
-    }
-
-    // B4: người mua bấm "Đã nhận hàng": Shipped -> Delivered -> Completed, hoặc Delivered -> Completed
-    const actor = { role: isBuyerOwner ? 'buyer' : 'admin', userId: req.user._id };
-    const current = canonicalStatus(order.status);
-    if (!['Shipped', 'Delivered'].includes(current)) {
-      return res.status(400).json({ message: 'Đơn hàng chưa được giao, không thể xác nhận!' });
-    }
-    if (current === 'Shipped') await transitionOrder(order._id, 'Delivered', actor, { silent: true });
-    const updated = await transitionOrder(order._id, 'Completed', actor);
-    res.status(200).json({ message: 'Cảm ơn bạn đã xác nhận nhận hàng!', order: updated });
-  } catch (error) {
-    if (error instanceof OrderError) return res.status(error.status).json({ message: error.message, code: error.code });
-    res.status(500).json({ error: 'Lỗi xác nhận' });
-  }
-});
-
-app.get('/api/users/:userId/orders', protect, async (req, res) => {
-  try {
-    const userId = req.params.userId;
-    const isOwner = req.user._id.equals
-      ? req.user._id.equals(userId)
-      : req.user._id.toString() === userId.toString();
-    const isAdmin = req.user.role === 'Admin';
-
-    if (!isOwner && !isAdmin) {
-      return res.status(403).json({ error: 'Bạn không có quyền xem đơn hàng của người dùng này' });
-    }
-
-    const orders = await Order.find({ $or: [{ buyer: userId }, { buyerId: userId }] })
-      .populate('items')
-      .sort({ createdAt: -1 });
-    res.status(200).json(orders);
-  } catch (error) { res.status(500).json({ error: 'Lỗi lấy đơn hàng' }); }
-});
 
 app.use(createFavoritesRouter());
 app.post('/api/posts', protect, isSeller, upload.array('images', 5), async (req, res) => {

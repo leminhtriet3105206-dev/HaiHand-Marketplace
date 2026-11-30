@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useToast } from '../Toast';
+import { useToast } from '../common/Toast';
 
 /**
  * RequireAuth - Wrapper component that protects routes requiring login.

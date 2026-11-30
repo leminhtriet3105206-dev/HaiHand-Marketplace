@@ -4,7 +4,7 @@ import axios from 'axios';
 import { persistWalletUser } from '../../api/axiosClient';
 import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
 import { auth, isFirebaseConfigured } from '../../config/firebase';
-import { useToast } from '../../components/Toast';
+import { useToast } from '../../components/common/Toast';
 
 const HaiPayLogin = () => {
   const toast = useToast();

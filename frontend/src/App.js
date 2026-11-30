@@ -1,7 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { ToastProvider } from './components/Toast';
-import { ConfirmProvider } from './components/ConfirmModal';
+import { ToastProvider } from './components/common/Toast';
+import { ConfirmProvider } from './components/common/ConfirmModal';
 import RequireAuth from './components/auth/RequireAuth';
 
 import HomePage from './pages/buyer/HomePage';

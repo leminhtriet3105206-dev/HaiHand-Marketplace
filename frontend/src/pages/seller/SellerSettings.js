@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axiosClient, { persistUser } from '../../api/axiosClient';
-import { useToast } from '../../components/Toast';
+import { useToast } from '../../components/common/Toast';
 
 const SellerSettings = () => {
     const toast = useToast();

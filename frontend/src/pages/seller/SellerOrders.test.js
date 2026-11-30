@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import SellerOrders from './SellerOrders';
 import axiosClient from '../../api/axiosClient';
-import { useToast } from '../../components/Toast';
+import { useToast } from '../../components/common/Toast';
 
 // 1. Mock axiosClient
 jest.mock('../../api/axiosClient', () => ({
@@ -18,12 +18,12 @@ const mockToast = {
     warning: jest.fn(),
     info: jest.fn()
 };
-jest.mock('../../components/Toast', () => ({
+jest.mock('../../components/common/Toast', () => ({
     useToast: () => mockToast
 }));
 
 // 3. Mock useConfirm
-jest.mock('../../components/ConfirmModal', () => ({
+jest.mock('../../components/common/ConfirmModal', () => ({
     useConfirm: () => jest.fn().mockResolvedValue(true)
 }));
 

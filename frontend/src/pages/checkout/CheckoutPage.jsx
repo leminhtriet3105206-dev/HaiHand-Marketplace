@@ -4,7 +4,7 @@ import axiosClient from '../../api/axiosClient';
 import { track as trackAnalytics } from '../../analytics/tracker';
 import { AppHeader } from '../../components/layout/AppHeader';
 import { AppFooter } from '../../components/layout/AppFooter';
-import { useToast } from '../../components/Toast';
+import { useToast } from '../../components/common/Toast';
 
 export default function CheckoutPage() {
   const location = useLocation();

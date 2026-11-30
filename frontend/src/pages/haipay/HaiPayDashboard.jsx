@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
-import { useToast } from '../../components/Toast';
-import { useConfirm } from '../../components/ConfirmModal';
+import { useToast } from '../../components/common/Toast';
+import { useConfirm } from '../../components/common/ConfirmModal';
 
 // Token cho API ví: ưu tiên phiên Ví HaiPay, nếu không có thì dùng phiên HaiHand đang đăng nhập
 function walletAuthHeaders(user) {

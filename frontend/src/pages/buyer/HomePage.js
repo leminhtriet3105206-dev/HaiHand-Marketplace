@@ -8,8 +8,8 @@ import { RecommendationSection } from '../../components/product/RecommendationSe
 import { mapPostToProductCard } from '../../utils/productMapper';
 import { trackEvent, getLocalRecentlyViewed } from '../../analytics/legacyTracker';
 import { track as trackAnalytics } from '../../analytics/tracker';
-import { Button } from '../../components/Button';
-import { useToast } from '../../components/Toast';
+import { Button } from '../../components/common/Button';
+import { useToast } from '../../components/common/Toast';
 import { useAuth } from '../../context/AuthContext';
 import axiosClient from '../../api/axiosClient';
 

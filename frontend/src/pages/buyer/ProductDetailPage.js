@@ -3,7 +3,7 @@ import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import axios from 'axios';
 import { AppHeader } from '../../components/layout/AppHeader';
 import { AppFooter } from '../../components/layout/AppFooter';
-import { useToast } from '../../components/Toast';
+import { useToast } from '../../components/common/Toast';
 import { RecommendationSection } from '../../components/product/RecommendationSection';
 import {
   trackProductView,

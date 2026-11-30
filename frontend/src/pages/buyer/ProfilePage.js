@@ -4,7 +4,7 @@ import axios from 'axios';
 import axiosClient, { persistUser } from '../../api/axiosClient';
 import { AppHeader } from '../../components/layout/AppHeader';
 import { AppFooter } from '../../components/layout/AppFooter';
-import { useToast } from '../../components/Toast';
+import { useToast } from '../../components/common/Toast';
 import { getConsent, setConsent, isDoNotTrackEnabled } from '../../analytics/tracker';
 import OrderDetailModal from '../../components/order/OrderDetailModal';
 

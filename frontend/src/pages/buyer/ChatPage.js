@@ -4,7 +4,7 @@ import axiosClient from '../../api/axiosClient';
 import { useSocket } from '../../context/SocketContext';
 import { useAuth } from '../../context/AuthContext';
 import { AppHeader } from '../../components/layout/AppHeader';
-import { useToast } from '../../components/Toast';
+import { useToast } from '../../components/common/Toast';
 import { DEFAULT_AVATAR_PLACEHOLDER, getImageUrl } from '../../utils/imageUrl';
 
 function renderTextWithLinks(text) {

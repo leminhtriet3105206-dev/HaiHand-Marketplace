@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
-import { useToast } from '../components/Toast';
+import { useToast } from '../components/common/Toast';
 
 /**
  * Hook dùng chung cho hệ thống chat (SellerMessages / ChatPage).

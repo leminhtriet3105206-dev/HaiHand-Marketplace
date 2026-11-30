@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { AppHeader } from '../../components/layout/AppHeader';
 import { AppFooter } from '../../components/layout/AppFooter';
-import { useToast } from '../../components/Toast';
+import { useToast } from '../../components/common/Toast';
 import axiosClient from '../../api/axiosClient';
 
 

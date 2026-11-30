@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axiosClient, { persistUser } from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../../components/Toast';
+import { useToast } from '../../components/common/Toast';
 import { AppFooter } from '../../components/layout/AppFooter';
 
 export default function SellerRegistration() {

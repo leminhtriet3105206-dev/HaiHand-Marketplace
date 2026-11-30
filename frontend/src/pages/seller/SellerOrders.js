@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';
-import { useToast } from '../../components/Toast';
-import { useConfirm } from '../../components/ConfirmModal';
+import { useToast } from '../../components/common/Toast';
+import { useConfirm } from '../../components/common/ConfirmModal';
 import OrderDetailModal from '../../components/order/OrderDetailModal';
 import { getImageUrl } from '../../utils/imageUrl';
 

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../Toast';
+import { useToast } from '../common/Toast';
 
 const SellerProtectedRoute = () => {
   const { user, setUser } = useAuth();

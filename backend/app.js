@@ -172,48 +172,12 @@ const upload = multer({ storage: storage });
 
 
 
-const Category = mongoose.models.Category || mongoose.model('Category', new mongoose.Schema({
-  name: { type: String, required: true },
-  image: { type: String, required: true },
-  description: { type: String, default: '' }
-}));
-
-const Revenue = mongoose.models.Revenue || mongoose.model('Revenue', new mongoose.Schema({
-  orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
-  commissionAmount: { type: Number, required: true },
-  description: { type: String, default: 'Chiết khấu 5% từ đơn hàng' }
-}, { timestamps: true }));
-
-const Review = mongoose.models.Review || mongoose.model('Review', new mongoose.Schema({
-  seller: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  buyer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  rating: { type: Number, required: true, min: 1, max: 5 },
-  comment: { type: String, required: true },
-  orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' }
-}, { timestamps: true }));
-
-const UserNotification = mongoose.models.UserNotification || mongoose.model('UserNotification', new mongoose.Schema({
-  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-  title: String,
-  message: String,
-  link: String,
-  isRead: { type: Boolean, default: false }
-}, { timestamps: true }));
-
-const reportSchema = new mongoose.Schema({
-  reporter: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-  post: { type: mongoose.Schema.Types.ObjectId, ref: 'Post' },
-  reason: String,
-  status: { type: String, enum: ['Chờ xử lý', 'Đã xử lý'], default: 'Chờ xử lý' }
-}, { timestamps: true });
-// C1: mỗi người chỉ báo cáo một bài một lần
-reportSchema.index({ reporter: 1, post: 1 }, { unique: true });
-const Report = mongoose.models.Report || mongoose.model('Report', reportSchema);
-
-const Follow = mongoose.models.Follow || mongoose.model('Follow', new mongoose.Schema({
-  follower: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-  following: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
-}, { timestamps: true }));
+const Category = require('./models/Category');
+const Revenue = require('./models/Revenue');
+const Review = require('./models/Review');
+const UserNotification = require('./models/UserNotification');
+const Report = require('./models/Report');
+const Follow = require('./models/Follow');
 
 const socketHub = initSocket(io);
 

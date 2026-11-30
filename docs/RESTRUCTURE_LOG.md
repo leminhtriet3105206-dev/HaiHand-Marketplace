@@ -255,3 +255,35 @@ Thứ tự mount trong `app.js` (sau các router có từ trước): adminPortal
 ### Lỗi có sẵn phát hiện (chưa sửa)
 
 Không có lỗi mới. Các lỗi đã ghi ở bước trước vẫn còn (sắp xếp theo `date` trong adminPortal, CORS còn cho `localhost:4001`, `DB_URL` trong `server.js` không dùng).
+
+## R6 – Đổi tên cho rõ: tracking và analytics (2026-11-30)
+
+Quyết định của bạn: **giữ** tracker cũ của frontend, dời thành `src/analytics/legacyTracker.js`.
+
+Lý do khuyến nghị giữ (khác khuyến nghị ban đầu trong RESTRUCTURE.md): tracker cũ là nguồn duy nhất gửi sự kiện hành vi dạng legacy (`product_view`, `product_dwell`, `recommendation_impression/click`, `chat_product_click`) vào collection `UserEvent`, đầu vào của `behaviorAnalysisService` và `recommendationService`. Tracker mới ghi vào `analytics_events`, một collection khác. Bỏ tracker cũ sẽ làm gợi ý sản phẩm mất dữ liệu, tức là đổi hành vi. Lo ngại "gửi khi chưa đồng ý" đã được xử lý ở C7 (FIX_MAIN_2911): tracker cũ chỉ gửi khi `isTrackingAllowed()` của tracker mới trả về true.
+
+### Thay đổi
+
+| Commit | Thay đổi |
+|---|---|
+| `refactor(R6): rename backend/analytics to backend/tracking` | `git mv backend/analytics backend/tracking` (`eventSpec.js`, `track.js`). Sửa `require` ở `app.js`, `controllers/checkoutController.js`, `routes/{adminApi,auth,orders,payments,seller,track}.js` và 4 file test (gồm `jest.mock`/`jest.doMock`). `docs/ANALYTICS.md` sửa 2 đường dẫn. `require('../../analytics/event_spec.json')` trong `eventSpec.js` không đổi vì độ sâu thư mục giữ nguyên. |
+| `refactor(R6): move the old frontend tracker to src/analytics/legacyTracker.js` | `git mv frontend/src/utils/tracker.js frontend/src/analytics/legacyTracker.js`; import `../analytics/tracker` thành `./tracker`; thêm 6 dòng ghi chú vai trò ở đầu file. Sửa import ở `HomePage`, `ProductDetailPage`, `PrivacyPage`, `RecommendationSection`, `FloatingAIChat`. Tên sự kiện và logic không đổi. |
+| `docs(R6): ...` | README: bảng vai trò của `backend/tracking/`, `analytics/` (pipeline Python, giữ tên), hai tracker frontend; sửa tên file trong sơ đồ. |
+
+`docs/FIX_LOG_*.md` vẫn nhắc đường dẫn cũ vì là nhật ký lịch sử, không sửa.
+
+### Kiểm tra
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `dump-routes --ordered` + kiểm thứ tự | OK, không đổi so với R5 |
+| `npm test` backend | 41 suite, Jest 237, node 26, thoát 0 (như R5) |
+| `npx react-scripts build` | Thành công, 22 cảnh báo, giống hệt danh sách cảnh báo ở mốc ban đầu |
+| `react-scripts test --watchAll=false` | 7 pass, 4 fail; trước R6 cũng đúng 4 test này fail (xem dưới) |
+| pytest `analytics/` | 6/6 |
+| Khởi động backend | `/login`, `GET /api/track/status`, `GET /api/posts` đều 200 |
+
+### Lỗi có sẵn phát hiện (chưa sửa)
+
+- Test frontend fail sẵn từ trước R6: `src/App.test.js` (test mặc định của create-react-app tìm chữ "learn react") và 3 test trong `src/pages/seller/SellerOrders.test.js` (GHN). Sẽ xem lại khi xử lý test frontend ở R7, nhưng không sửa logic.
+- Ghi chú (không phải lỗi): `backend/tracking/eventSpec.js` đọc `../../analytics/event_spec.json`; trong Docker file này được mount vào `/analytics/event_spec.json` (docker-compose), nên đường dẫn tương đối vẫn đúng sau khi đổi tên (`/app/tracking` → `/analytics`).

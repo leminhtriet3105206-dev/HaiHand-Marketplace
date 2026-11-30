@@ -1,8 +1,7 @@
 /**
- * A3 – NoSQL injection ở đăng nhập admin (backend + app admin cổng 4001).
+ * A3 – NoSQL injection ở đăng nhập admin (API backend + trang admin của backend).
  */
 const request = require('supertest');
-const path = require('path');
 const { app, fakes, resetAll } = require('./serverHarness');
 const { hashPassword } = require('../../utils/password');
 
@@ -33,54 +32,47 @@ describe('A3 – backend /api/admin/login', () => {
   });
 });
 
-describe('A3 – app admin (cổng 4001)', () => {
-  let adminApp;
-  let AdminUser;
-  let adminFake;
-
-  beforeAll(() => {
-    process.env.SESSION_SECRET = 'test-admin-session';
-    const adminRoot = path.join(__dirname, '..', '..', '..', 'admin');
-    const adminMongoose = require(require.resolve('mongoose', { paths: [adminRoot] }));
-    adminMongoose.set('bufferCommands', false);
-    AdminUser = require(path.join(adminRoot, 'models', 'User'));
-    const { patchModel } = require('./fakeModel');
-    adminFake = patchModel(AdminUser);
-    // new User(...).save() trong route đăng ký -> lưu vào store giả lập
-    AdminUser.prototype.save = async function save() {
-      adminFake.seed(this.toObject());
-      return this;
-    };
-    adminApp = require(path.join(adminRoot, 'app.js'));
-  });
-
+// R4: app admin cổng 4001 đã bỏ; trang admin do backend phục vụ (routes/adminPortal.js).
+// Các kiểm tra trước đây chạy trên app admin giờ chạy trên backend.
+describe('A3 – trang admin của backend (form /login) và /api/users/*', () => {
   beforeEach(async () => {
-    adminFake.reset();
-    adminFake.seed({ username: 'admin', email: 'admin@haihand.vn', role: 'Admin', status: 'active', password: await hashPassword('Admin@123') });
+    resetAll();
+    fakes.User.seed({ username: 'admin', email: 'admin@haihand.vn', role: 'Admin', status: 'active', password: await hashPassword('Admin@123') });
   });
 
   test('POST /login injection -> không đăng nhập được', async () => {
-    const res = await request(adminApp).post('/login').send(INJECTION);
+    const res = await request(app).post('/login').send(INJECTION);
     expect(res.status).toBe(200); // render lại trang login với lỗi
     expect(res.headers.location).toBeUndefined();
   });
 
   test('POST /api/users/login injection -> 401', async () => {
-    const res = await request(adminApp).post('/api/users/login').send(INJECTION);
+    const res = await request(app).post('/api/users/login').send(INJECTION);
     expect(res.status).toBe(401);
   });
 
   test('POST /login đúng mật khẩu -> chuyển hướng về trang chủ', async () => {
-    const res = await request(adminApp).post('/login').type('form').send({ username: 'admin', password: 'Admin@123' });
+    const res = await request(app).post('/login').type('form').send({ username: 'admin', password: 'Admin@123' });
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe('/');
   });
 
   test('POST /api/users/register lưu mật khẩu đã băm và không trả password', async () => {
-    const res = await request(adminApp).post('/api/users/register').send({ name: 'A', email: 'a@x.vn', username: 'aa', password: 'Pass@123' });
-    expect(res.status).toBe(201);
-    expect(res.body.password).toBeUndefined();
-    const saved = adminFake.all().find((u) => u.username === 'aa');
-    expect(saved.password).toMatch(/^\$2[aby]\$/);
+    const UserModel = require('../../models/User');
+    const originalSave = UserModel.prototype.save;
+    UserModel.prototype.save = async function save() {
+      fakes.User.seed(this.toObject());
+      return this;
+    };
+    try {
+      const res = await request(app).post('/api/users/register').send({ name: 'A', email: 'a@x.vn', username: 'aa', password: 'Pass@123' });
+      expect(res.status).toBe(201);
+      expect(res.body.password).toBeUndefined();
+      expect(JSON.stringify(res.body)).not.toMatch(/\$2[aby]\$/);
+      const saved = fakes.User.all().find((u) => u.email === 'a@x.vn');
+      expect(saved.password).toMatch(/^\$2[aby]\$/);
+    } finally {
+      UserModel.prototype.save = originalSave;
+    }
   });
 });

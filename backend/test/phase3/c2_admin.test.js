@@ -1,8 +1,7 @@
 /**
  * C2 – Trang admin: CSRF, GET không còn thay đổi dữ liệu, khóa đơn đã kết thúc, xóa mềm,
- * API trạng thái đơn cho admin app, nạp lại quyền admin từ DB, CORS + cookie của admin app.
+ * API trạng thái đơn cho admin (JWT), nạp lại quyền admin từ DB, cookie phiên admin.
  */
-const path = require('path');
 const request = require('supertest');
 jest.mock('../../services/chatbotService', () => ({
   ...jest.requireActual('../../services/chatbotService'),
@@ -11,7 +10,6 @@ jest.mock('../../services/chatbotService', () => ({
 const { app, fakes, tokenFor, resetAll } = require('../phase2/harness');
 const { seedBasics, seedProduct } = require('../phase2/helpers');
 const { hashPassword } = require('../../utils/password');
-const { patchModel } = require('../phase1/fakeModel');
 const { cookieValue, cookieHeader } = require('./cookies');
 
 async function adminAgent() {
@@ -106,62 +104,21 @@ describe('C2 – backend admin portal', () => {
   });
 });
 
-describe('C2 – admin app (cổng 4001)', () => {
-  let adminApp; let userFake; let orderFake;
-  beforeAll(() => {
-    process.env.NODE_ENV = 'test';
-    process.env.SESSION_SECRET = 'test-admin-session';
-    const adminRoot = path.join(__dirname, '..', '..', '..', 'admin');
-    const adminMongoose = require(require.resolve('mongoose', { paths: [adminRoot] }));
-    adminMongoose.set('bufferCommands', false);
-    adminApp = require(path.join(adminRoot, 'app.js'));
-    userFake = patchModel(adminMongoose.models.User);
-    orderFake = patchModel(adminMongoose.models.Order);
-  });
-  let agent; let xsrf; let login;
+// R4: app admin cổng 4001 đã bỏ. Kiểm tra cookie phiên chuyển sang trang admin của backend.
+// CORS riêng của app admin, proxy 503 sang backend không còn; CSRF, GET xóa và xóa đơn escrow
+// đã có ở describe phía trên cho backend.
+describe('C2 – cookie phiên trang admin (backend)', () => {
   beforeEach(async () => {
-    userFake.reset(); orderFake.reset();
-    delete process.env.BACKEND_API_URL;
-    userFake.seed({ username: 'admin', role: 'Admin', status: 'active', password: await hashPassword('Admin@123') });
-    agent = request.agent(adminApp);
-    login = await agent.post('/login').type('form').send({ username: 'admin', password: 'Admin@123' });
+    resetAll();
+    fakes.User.seed({ username: 'root', name: 'Root', role: 'Admin', status: 'active', password: await hashPassword('Admin@123') });
+  });
+
+  test('cookie phiên admin: HttpOnly + SameSite=Strict + có hạn', async () => {
+    const login = await request(app).post('/login').type('form').send({ username: 'root', password: 'Admin@123' });
     expect(login.status).toBe(302);
-    xsrf = cookieValue(login, 'XSRF_TOKEN');
-  });
-
-  test('CORS: origin lạ không được phép', async () => {
-    const res = await request(adminApp).get('/login').set('Origin', 'https://evil.example');
-    expect(res.headers['access-control-allow-origin']).toBeUndefined();
-    const ok = await request(adminApp).get('/login').set('Origin', 'http://localhost:4001');
-    expect(ok.headers['access-control-allow-origin']).toBe('http://localhost:4001');
-  });
-
-  test('cookie phiên admin: HttpOnly + SameSite=Strict + có hạn', () => {
     const c = cookieHeader(login, 'connect.sid');
     expect(c).toMatch(/HttpOnly/i);
     expect(c).toMatch(/SameSite=Strict/i);
     expect(c).toMatch(/Expires=/i);
-  });
-
-  test('thiếu CSRF -> 403; GET xóa danh mục không còn hoạt động', async () => {
-    expect((await agent.post('/admin/orders/delete/507f1f77bcf86cd799439011')).status).toBe(403);
-    expect((await agent.get('/categories/delete/507f1f77bcf86cd799439011')).status).toBe(404);
-  });
-
-  test('xóa đơn escrow -> 409; đơn đã kết thúc -> xóa mềm', async () => {
-    const escrow = orderFake.seed({ status: 'Completed', paymentStatus: 'escrow' });
-    const done = orderFake.seed({ status: 'Completed', paymentStatus: 'released' });
-    const del = (o) => agent.post(`/admin/orders/delete/${o._id}`).set('X-XSRF-TOKEN', xsrf).set('Accept', 'application/json');
-    expect((await del(escrow)).status).toBe(409);
-    expect((await del(done)).status).toBe(200);
-    expect(orderFake.raw(done._id)).toMatchObject({ isDeleted: true });
-  });
-
-  test('đổi trạng thái / giải ngân / hoàn tiền có route; chưa cấu hình backend -> 503', async () => {
-    const o = orderFake.seed({ status: 'Completed', paymentStatus: 'escrow' });
-    for (const url of [`/orders/update-status/${o._id}`, `/api/admin/release-funds/${o._id}`, `/api/admin/refund-order/${o._id}`]) {
-      const res = await agent.post(url).set('X-XSRF-TOKEN', xsrf).set('Accept', 'application/json').send({ status: 'Completed' });
-      expect(res.status).toBe(503);
-    }
   });
 });

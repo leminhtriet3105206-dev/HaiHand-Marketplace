@@ -2,7 +2,7 @@ const express = require('express');
 const request = require('supertest');
 const mongoose = require('mongoose');
 
-const { createAnalyticsRouter, maskEmail, parseDateRange } = require('../../admin/routes/analytics');
+const { createAnalyticsRouter, maskEmail, parseDateRange } = require('../routes/adminAnalytics');
 
 function makeCursor(docs) {
   let result = [...docs];

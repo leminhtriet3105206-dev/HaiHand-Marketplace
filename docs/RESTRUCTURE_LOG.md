@@ -203,3 +203,55 @@ Chưa kiểm thử thủ công được với dữ liệu thật (không có Mon
 - Biến môi trường chỉ app admin dùng (`ADMIN_CORS_ORIGINS`, `BACKEND_API_URL`, và `PORT=4001`) không còn tác dụng; có thể xóa khỏi `.env` của bạn.
 - `backend/middleware/security.js` vẫn cho phép origin `http://localhost:4001` trong CORS. Giữ nguyên để không đổi hành vi; có thể bỏ ở bước dọn sau.
 - Lỗi có sẵn (đã ghi ở R3): trang admin sắp xếp bài, người dùng, danh mục theo `date` mà schema backend không có trường này.
+
+## R5 – Tách route khỏi app.js (2026-11-30)
+
+Mục tiêu: `server.js` < 150 dòng, `app.js` < 300 dòng, route nằm trong `backend/routes/*`, mount đúng thứ tự cũ. Kết quả: `server.js` 42 dòng (không đổi từ R0), `app.js` từ 2.547 dòng còn **245 dòng**.
+
+### Cách làm
+
+- Mỗi nhóm route được cắt nguyên khối (Babel AST) từ `app.js` sang một file `routes/<tên>.js` dạng factory `createXRouter({ deps }) → express.Router()`. Thân route không đổi; chỉ đường dẫn `require('./…')` đổi thành `require('../…')` cho đúng vị trí file mới. Phụ thuộc cần đúng một instance chung (`upload`, `sendNotification`, `sendAdminNotification`) được truyền vào factory.
+- Router được `app.use()` tại vị trí của route đầu tiên trong nhóm, nên thứ tự so với middleware và route khác giữ nguyên.
+- Mỗi router một commit. Sau mỗi commit: `dump-routes --ordered` + công cụ kiểm thứ tự (cùng tập route, cùng danh sách middleware `USE`, mỗi route có cùng tập middleware chạy trước, không route nào bị đảo thứ tự với route khác có thể khớp cùng request), rồi `npm test`.
+
+### File mới
+
+| File | Route | Ghi chú |
+|---|---|---|
+| `middleware/adminGuards.js` | – | `requireAdmin`, `requireAdminJWT`, `requireSelfParam` (dời nguyên văn) |
+| `routes/support.js` | 3 | Chat hỗ trợ |
+| `routes/chatbot.js` | 2 | Chatbot, tìm bằng ảnh |
+| `routes/payments.js` | 5 | VNPay, HaiPay (`sortObject`, `buildVnpayPaymentUrl`, hằng `vnp_*`) |
+| `routes/notifications.js` | 4 | |
+| `routes/reviews.js` | 1 | |
+| `routes/reports.js` | 1 | |
+| `routes/favorites.js` | 2 | |
+| `routes/cart.js` | 4 | |
+| `routes/users.js` | 12 | Hồ sơ, theo dõi, rút tiền, ... |
+| `routes/auth.js` | 5 | Đăng ký, đăng nhập, OTP |
+| `routes/orders.js` | 6 | Đơn hàng người mua/người bán |
+| `routes/posts.js` | 8 | Bài đăng, banner, danh mục |
+| `routes/adminApi.js` | 18 | `/api/admin/*` và `GET /api/settings` |
+
+Thứ tự mount trong `app.js` (sau các router có từ trước): adminPortal, adminApi, posts, users, auth, payments, orders, reviews, notifications, reports, favorites, cart, `/api/messages`, support, chatbot.
+
+### Giữ lại trong app.js
+
+- `app.post('/api/checkout', protect, processCheckout)`: đưa vào `routes/orders.js` sẽ làm route này đứng trước middleware của router adminPortal (khác thứ tự so với trước), nên để nguyên chỗ cũ.
+- Middleware chung, Socket.IO, cấu hình Cloudinary/multer, session, CSRF, lịch chạy bảo trì hằng đêm.
+- Commit cuối bỏ các import không còn dùng (quét phạm vi biến bằng Babel). Mọi module bị bỏ khỏi `app.js` vẫn được router hoặc service khác nạp. `initSocket(io)` vẫn được gọi (chỉ bỏ biến `socketHub` không dùng).
+
+### Kiểm tra
+
+| Kiểm tra | Trước R5 | Sau R5 |
+|---|---|---|
+| `dump-routes --ordered` + kiểm thứ tự | – | OK sau từng commit |
+| `dump-routes` sắp xếp | 218 dòng | 231 dòng: 218 dòng cũ giống hệt + 13 dòng `ROUTER / [router]` (router mới mount không tiền tố) |
+| `npm test` backend | 41 suite, Jest 237, node 26, thoát 0 | Giống hệt, thoát 0 |
+| Khởi động backend (không DB) | – | `/login` 200, `GET /api/posts` 200, Socket.IO handshake OK |
+
+`docs/routes.after.txt` sẽ tạo ở bước cuối dự án như RESTRUCTURE.md yêu cầu.
+
+### Lỗi có sẵn phát hiện (chưa sửa)
+
+Không có lỗi mới. Các lỗi đã ghi ở bước trước vẫn còn (sắp xếp theo `date` trong adminPortal, CORS còn cho `localhost:4001`, `DB_URL` trong `server.js` không dùng).

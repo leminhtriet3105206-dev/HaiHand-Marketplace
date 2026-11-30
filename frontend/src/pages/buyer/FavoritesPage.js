@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppHeader } from '../../components/layout/AppHeader';
 import { AppFooter } from '../../components/layout/AppFooter';
-import { RecommendationSection } from '../../components/RecommendationSection';
+import { RecommendationSection } from '../../components/product/RecommendationSection';
 import axiosClient from '../../api/axiosClient';
 
 const FavoritesPage = () => {

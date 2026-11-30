@@ -4,7 +4,7 @@ import axios from 'axios';
 import { AppHeader } from '../../components/layout/AppHeader';
 import { AppFooter } from '../../components/layout/AppFooter';
 import { useToast } from '../../components/Toast';
-import { RecommendationSection } from '../../components/RecommendationSection';
+import { RecommendationSection } from '../../components/product/RecommendationSection';
 import {
   trackProductView,
   startProductDwellTracker,

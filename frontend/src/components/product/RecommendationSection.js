@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import axiosClient from '../api/axiosClient';
+import axiosClient from '../../api/axiosClient';
 import { ProductCard } from './ProductCard';
-import { mapPostToProductCard } from '../utils/productMapper';
+import { mapPostToProductCard } from '../../utils/productMapper';
 import {
   getLocalRecentlyViewed,
   trackRecommendationImpression,
   trackRecommendationClick
-} from '../analytics/legacyTracker';
+} from '../../analytics/legacyTracker';
 
 const ProductSkeleton = () => (
   <div className="bg-white border border-[#E7E5E4] rounded-lg p-3 animate-pulse">

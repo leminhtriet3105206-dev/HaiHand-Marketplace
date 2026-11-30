@@ -5,7 +5,7 @@ import { AppFooter } from '../../components/layout/AppFooter';
 import { useToast } from '../../components/Toast';
 import { useConfirm } from '../../components/ConfirmModal';
 import { track as trackAnalytics } from '../../analytics/tracker';
-import { RecommendationSection } from '../../components/RecommendationSection';
+import { RecommendationSection } from '../../components/product/RecommendationSection';
 import axiosClient from '../../api/axiosClient';
 
 export default function CartPage() {

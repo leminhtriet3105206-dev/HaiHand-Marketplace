@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ConditionBadge } from './ConditionBadge';
-import { getFallbackProductImage } from '../utils/productMapper';
+import { getFallbackProductImage } from '../../utils/productMapper';
 
 export const ProductCard = ({ product, isFavorited, isAuthor, onFavorite, hideFavorite = false }) => {
   return (

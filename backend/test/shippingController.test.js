@@ -1,6 +1,6 @@
 /**
  * Integration & Unit Tests for GHN Shipment Order Creation Controller
- * File: shippingController.test.js
+ * File: backend/test/shippingController.test.js
  */
 
 const request = require('supertest');
@@ -8,23 +8,23 @@ const express = require('express');
 
 // 1. Mock dependencies trước khi require controller
 jest.mock('axios');
-jest.mock('./models/Order');
-jest.mock('./models/User');
-jest.mock('./utils/notificationService', () => ({
+jest.mock('../models/Order');
+jest.mock('../models/User');
+jest.mock('../utils/notificationService', () => ({
   sendNotification: jest.fn().mockResolvedValue(true),
   sendAdminNotification: jest.fn().mockResolvedValue(true)
 }));
 // B4: chuyển trạng thái đi qua orderService.transitionOrder
-jest.mock('./services/orderService', () => {
-  const actual = jest.requireActual('./services/orderService');
+jest.mock('../services/orderService', () => {
+  const actual = jest.requireActual('../services/orderService');
   return { ...actual, transitionOrder: jest.fn() };
 });
 
 const axios = require('axios');
-const Order = require('./models/Order');
-const User = require('./models/User');
-const orderService = require('./services/orderService');
-const { createShipmentGHN } = require('./controllers/shippingController');
+const Order = require('../models/Order');
+const User = require('../models/User');
+const orderService = require('../services/orderService');
+const { createShipmentGHN } = require('../controllers/shippingController');
 
 const SELLER_ID = '66a000000000000000000001';
 const PICKUP = {

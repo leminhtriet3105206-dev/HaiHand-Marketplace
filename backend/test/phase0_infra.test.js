@@ -1,6 +1,6 @@
 const express = require('express');
 const request = require('supertest');
-const { createCorsMiddleware } = require('./middleware/security');
+const { createCorsMiddleware } = require('../middleware/security');
 
 describe('CORS security middleware (Origin: null & allowlist)', () => {
   let app;

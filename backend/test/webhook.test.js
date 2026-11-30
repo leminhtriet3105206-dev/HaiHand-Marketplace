@@ -1,18 +1,18 @@
 /**
  * Automated Backend QA Test Suite: GHN Real-time Shipping Webhook
- * File: backend/webhook.test.js
+ * File: backend/test/webhook.test.js
  *
  * B6: webhook bắt buộc header x-ghn-token = GHN_WEBHOOK_TOKEN; đổi trạng thái qua transitionOrder,
  * hủy / hoàn hàng qua cancelOrder; bỏ qua đơn đã đóng; chỉ trả { ok: true }.
  */
 process.env.GHN_WEBHOOK_TOKEN = 'ghn-webhook-test-token';
 const request = require('supertest');
-jest.mock('./services/chatbotService', () => ({
-  ...jest.requireActual('./services/chatbotService'),
+jest.mock('../services/chatbotService', () => ({
+  ...jest.requireActual('../services/chatbotService'),
   refreshProductSearch: jest.fn(async () => true)
 }));
-const { app, fakes, resetAll } = require('./test/phase2/harness');
-const { seedBasics, ADDRESS } = require('./test/phase2/helpers');
+const { app, fakes, resetAll } = require('./phase2/harness');
+const { seedBasics, ADDRESS } = require('./phase2/helpers');
 
 const TOKEN = 'ghn-webhook-test-token';
 
@@ -103,7 +103,7 @@ describe('POST /api/webhook/ghn - GHN Real-time Shipping Tracking Webhook', () =
   });
 
   test('Case 5 (Database Error): lỗi DB -> 500 { ok: false }', async () => {
-    const Order = require('./models/Order');
+    const Order = require('../models/Order');
     const orig = Order.findById;
     Order.findById = jest.fn(() => { throw new Error('DB down'); });
     const res = await hook({ ClientOrderCode: '66b998877665544332211000', Status: 'delivered' });

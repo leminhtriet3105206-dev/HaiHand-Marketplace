@@ -12,7 +12,7 @@
     "image:verify-enn": "node scripts/setup-image-enn.js",
     "test:image": "node --test test/imageEnn.test.js test/chatbotRelevance.test.js",
     "image:train-reranker": "node scripts/train-image-reranker.js",
-    "test": "jest --runInBand shippingController.test.js webhook.test.js phase0_infra.test.js test/behaviorAndRecommendation.test.js test/trackApi.test.js test/ghnLocations.test.js test/shippingQuoteFallback.test.js test/vnpayPaymentUrl.test.js test/adminPortal.test.js test/chatPhaseA.test.js test/sellerChatPhaseB.test.js test/analyticsTrackPhase1.test.js test/analyticsCheckoutPhase3.test.js test/analyticsAdminPhase5.test.js test/analyticsSellerPhase6.test.js test/phase1 test/phase2 test/phase3 && node --test test/chatbotRelevance.test.js test/password.test.js test/imageEnn.test.js"
+    "test": "jest --runInBand test/shippingController.test.js test/webhook.test.js test/phase0_infra.test.js test/behaviorAndRecommendation.test.js test/trackApi.test.js test/ghnLocations.test.js test/shippingQuoteFallback.test.js test/vnpayPaymentUrl.test.js test/adminPortal.test.js test/chatPhaseA.test.js test/sellerChatPhaseB.test.js test/analyticsTrackPhase1.test.js test/analyticsCheckoutPhase3.test.js test/analyticsAdminPhase5.test.js test/analyticsSellerPhase6.test.js test/phase1 test/phase2 test/phase3 && node --test test/chatbotRelevance.test.js test/password.test.js test/imageEnn.test.js"
   },
   "keywords": [],
   "author": "",

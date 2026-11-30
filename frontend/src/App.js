@@ -2,7 +2,7 @@ import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ToastProvider } from './components/Toast';
 import { ConfirmProvider } from './components/ConfirmModal';
-import RequireAuth from './components/RequireAuth';
+import RequireAuth from './components/auth/RequireAuth';
 
 import HomePage from './pages/buyer/HomePage';
 import LoginPage from './pages/auth/LoginPage';
@@ -31,7 +31,7 @@ import FloatingAIChat from './components/layout/FloatingAIChat';
 
 // Seller Channel Components
 import SellerRegistration from './pages/seller/SellerRegistration';
-import SellerProtectedRoute from './components/SellerProtectedRoute';
+import SellerProtectedRoute from './components/auth/SellerProtectedRoute';
 import SellerLayout from './pages/seller/SellerLayout';
 import SellerDashboard from './pages/seller/SellerDashboard';
 import SellerProducts from './pages/seller/SellerProducts';

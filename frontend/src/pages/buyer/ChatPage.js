@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
-import axiosClient from '../api/axiosClient';
-import { useSocket } from '../context/SocketContext';
-import { useAuth } from '../context/AuthContext';
-import { AppHeader } from '../components/AppHeader';
-import { useToast } from '../components/Toast';
-import { DEFAULT_AVATAR_PLACEHOLDER, getImageUrl } from '../utils/imageUrl';
+import axiosClient from '../../api/axiosClient';
+import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { AppHeader } from '../../components/AppHeader';
+import { useToast } from '../../components/Toast';
+import { DEFAULT_AVATAR_PLACEHOLDER, getImageUrl } from '../../utils/imageUrl';
 
 function renderTextWithLinks(text) {
   if (!text) return null;

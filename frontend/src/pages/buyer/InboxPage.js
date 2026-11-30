@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axiosClient from '../api/axiosClient';
-import { useSocket } from '../context/SocketContext';
-import { useAuth } from '../context/AuthContext';
-import { DEFAULT_AVATAR_PLACEHOLDER, getImageUrl } from '../utils/imageUrl';
+import axiosClient from '../../api/axiosClient';
+import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { DEFAULT_AVATAR_PLACEHOLDER, getImageUrl } from '../../utils/imageUrl';
 
 function formatMessagePreview(lastMessage) {
   if (!lastMessage) return '';

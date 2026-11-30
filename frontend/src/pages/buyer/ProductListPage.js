@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import axios from 'axios';
-import { AppHeader } from '../components/AppHeader';
-import { AppFooter } from '../components/AppFooter';
-import { ProductCard } from '../components/ProductCard';
-import { getProductImageUrl } from '../utils/productMapper';
-import { track as trackAnalytics } from '../analytics/tracker';
+import { AppHeader } from '../../components/AppHeader';
+import { AppFooter } from '../../components/AppFooter';
+import { ProductCard } from '../../components/ProductCard';
+import { getProductImageUrl } from '../../utils/productMapper';
+import { track as trackAnalytics } from '../../analytics/tracker';
 
 export default function ProductListPage() {
   const [searchParams, setSearchParams] = useSearchParams();

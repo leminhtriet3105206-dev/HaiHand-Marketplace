@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { AppHeader } from '../components/AppHeader';
-import { AppFooter } from '../components/AppFooter';
-import { ProductCard } from '../components/ProductCard';
+import { AppHeader } from '../../components/AppHeader';
+import { AppFooter } from '../../components/AppFooter';
+import { ProductCard } from '../../components/ProductCard';
 import './ImageSearchPage.css';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';

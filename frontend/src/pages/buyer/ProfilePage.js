@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
-import axiosClient, { persistUser } from '../api/axiosClient';
-import { AppHeader } from '../components/AppHeader';
-import { AppFooter } from '../components/AppFooter';
-import { useToast } from '../components/Toast';
-import { getConsent, setConsent, isDoNotTrackEnabled } from '../analytics/tracker';
-import OrderDetailModal from '../components/OrderDetailModal';
+import axiosClient, { persistUser } from '../../api/axiosClient';
+import { AppHeader } from '../../components/AppHeader';
+import { AppFooter } from '../../components/AppFooter';
+import { useToast } from '../../components/Toast';
+import { getConsent, setConsent, isDoNotTrackEnabled } from '../../analytics/tracker';
+import OrderDetailModal from '../../components/OrderDetailModal';
 
 export default function ProfilePage() {
   const toast = useToast();

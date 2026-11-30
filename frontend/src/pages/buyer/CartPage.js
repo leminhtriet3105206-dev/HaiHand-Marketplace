@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { AppHeader } from '../components/AppHeader';
-import { AppFooter } from '../components/AppFooter';
-import { useToast } from '../components/Toast';
-import { useConfirm } from '../components/ConfirmModal';
-import { track as trackAnalytics } from '../analytics/tracker';
-import { RecommendationSection } from '../components/RecommendationSection';
-import axiosClient from '../api/axiosClient';
+import { AppHeader } from '../../components/AppHeader';
+import { AppFooter } from '../../components/AppFooter';
+import { useToast } from '../../components/Toast';
+import { useConfirm } from '../../components/ConfirmModal';
+import { track as trackAnalytics } from '../../analytics/tracker';
+import { RecommendationSection } from '../../components/RecommendationSection';
+import axiosClient from '../../api/axiosClient';
 
 export default function CartPage() {
   const toast = useToast();

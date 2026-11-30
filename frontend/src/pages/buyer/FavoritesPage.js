@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AppHeader } from '../components/AppHeader';
-import { AppFooter } from '../components/AppFooter';
-import { RecommendationSection } from '../components/RecommendationSection';
-import axiosClient from '../api/axiosClient';
+import { AppHeader } from '../../components/AppHeader';
+import { AppFooter } from '../../components/AppFooter';
+import { RecommendationSection } from '../../components/RecommendationSection';
+import axiosClient from '../../api/axiosClient';
 
 const FavoritesPage = () => {
   const [favorites, setFavorites] = useState([]);

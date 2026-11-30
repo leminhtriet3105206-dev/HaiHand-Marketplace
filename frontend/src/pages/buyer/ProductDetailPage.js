@@ -1,17 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import axios from 'axios';
-import { AppHeader } from '../components/AppHeader';
-import { AppFooter } from '../components/AppFooter';
-import { useToast } from '../components/Toast';
-import { RecommendationSection } from '../components/RecommendationSection';
+import { AppHeader } from '../../components/AppHeader';
+import { AppFooter } from '../../components/AppFooter';
+import { useToast } from '../../components/Toast';
+import { RecommendationSection } from '../../components/RecommendationSection';
 import {
   trackProductView,
   startProductDwellTracker,
   trackEvent
-} from '../analytics/legacyTracker';
-import { track as trackAnalytics } from '../analytics/tracker';
-import axiosClient from '../api/axiosClient';
+} from '../../analytics/legacyTracker';
+import { track as trackAnalytics } from '../../analytics/tracker';
+import axiosClient from '../../api/axiosClient';
 
 
 export default function ProductDetailPage() {

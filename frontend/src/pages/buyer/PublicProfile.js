@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { AppHeader } from '../components/AppHeader';
-import { AppFooter } from '../components/AppFooter';
-import { useToast } from '../components/Toast';
-import axiosClient from '../api/axiosClient';
+import { AppHeader } from '../../components/AppHeader';
+import { AppFooter } from '../../components/AppFooter';
+import { useToast } from '../../components/Toast';
+import axiosClient from '../../api/axiosClient';
 
 
 const PublicProfile = () => {

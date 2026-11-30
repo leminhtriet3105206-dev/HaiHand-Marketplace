@@ -1,46 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import axiosClient from '../api/axiosClient';
-import { useNavigate, Link } from 'react-router-dom';
-import { AppHeader } from '../components/AppHeader';
-import { AppFooter } from '../components/AppFooter';
-import { useToast } from '../components/Toast';
+import axiosClient from '../../api/axiosClient';
+import { useNavigate, Link, useParams } from 'react-router-dom';
+import { AppHeader } from '../../components/AppHeader';
+import { AppFooter } from '../../components/AppFooter';
+import { useToast } from '../../components/Toast';
 
 
 const categoryDataMap = {
-    'Thú cưng & Đồ dùng': {
-        subCategories: ['Thức ăn & Dinh dưỡng', 'Chó & Mèo', 'Rùa & Bò sát cảnh', 'Bể cá & Thủy sinh', 'Chuồng & Phụ kiện', 'Khác'],
-        brands: ['Royal Canin', 'Whiskas', 'Me-O', 'Pedigree', 'SmartHeart', 'Khác']
-    },
-    'Điện thoại & Phụ kiện': {
-        subCategories: ['Điện thoại thông minh', 'Máy tính bảng', 'Ốp lưng & Cường lực', 'Sạc & Cáp', 'Tai nghe', 'Khác'],
-        brands: ['Apple', 'Samsung', 'Xiaomi', 'Oppo', 'Vivo', 'Realme', 'Khác']
-    },
-    'Điện tử & Công nghệ': {
-        subCategories: ['Laptop', 'Máy tính để bàn (PC)', 'Máy ảnh & Ống kính', 'Loa & Tai nghe', 'Màn hình & Linh kiện', 'Khác'],
-        brands: ['Apple', 'Dell', 'Asus', 'HP', 'Lenovo', 'Sony', 'Canon', 'Logitech', 'Khác']
-    },
-    'Xe cộ & Phụ tùng': {
-        subCategories: ['Xe đạp địa hình', 'Xe đạp điện', 'Xe máy', 'Ô tô', 'Phụ tùng & Đồ bảo hộ', 'Khác'],
-        brands: ['Honda', 'Yamaha', 'Giant', 'Asama', 'VinFast', 'Toyota', 'Khác']
-    },
-    'Thời trang & Phụ kiện': {
-        subCategories: ['Quần áo nam', 'Quần áo nữ', 'Giày dép', 'Đồng hồ', 'Túi xách & Balo', 'Khác'],
-        brands: ['Nike', 'Adidas', 'Uniqlo', 'Zara', 'Casio', 'Khác']
-    },
-    'Đồ gia dụng & Nội thất': {
-        subCategories: ['Tủ quần áo', 'Bàn ghế làm việc', 'Nồi & Thiết bị bếp', 'Quạt & Máy lạnh', 'Khác'],
-        brands: ['IKEA', 'Hòa Phát', 'Sunhouse', 'Philips', 'Panasonic', 'Khác']
-    },
-    'Đồ chơi, Mẹ & Bé': {
-        subCategories: ['Labubu & Art Toys', 'Đồ chơi mô hình', 'Thú bông', 'Xe đẩy & Đồ dùng cho bé', 'Khác'],
-        brands: ['Pop Mart', 'Lego', 'Bandai', 'Pigeon', 'Khác']
-    },
-    'Thể thao & Dã ngoại': {
-        subCategories: ['Dụng cụ tập gym', 'Đồ cắm trại & Dã ngoại', 'Nhạc cụ', 'Sách báo & Truyện tranh', 'Khác'],
-        brands: ['Decathlon', 'Yamaha', 'Wilson', 'Khác']
-    },
-    // Legacy support
     'Điện tử - Công nghệ': {
         subCategories: ['Điện thoại thông minh', 'Máy tính bảng', 'Laptop', 'Phụ kiện', 'Khác'],
         brands: ['Apple', 'Samsung', 'Xiaomi', 'Sony', 'Asus', 'Dell', 'HP', 'Lenovo', 'Khác']
@@ -61,7 +28,9 @@ const categoryDataMap = {
 
 const getCategoryData = (cat1) => categoryDataMap[cat1] || { subCategories: ['Khác'], brands: ['Khác'] };
 
-export default function CreatePostPage() {
+export default function EditPostPage() {
+  const { id } = useParams();
+  const [existingImages, setExistingImages] = useState([]);
   const toast = useToast();
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
@@ -93,14 +62,41 @@ export default function CreatePostPage() {
     commit: false
   });
 
-  const [user] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('user'));
-    } catch {
-      return null;
-    }
-  });
+  const user = JSON.parse(localStorage.getItem('user'));
   const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
+
+  useEffect(() => {
+    const fetchPost = async () => {
+      try {
+        const { data } = await axios.get(`${API_URL}/api/posts/${id}`);
+        const parts = (data.location || '').split(',').map(i => i.trim());
+        setFormData({
+          title: data.title || '',
+          price: data.price || '',
+          category1: data.category || 'Thời trang',
+          category2: '',
+          brand: data.details?.brand || '',
+          condition: data.details?.condition || '',
+          ward: parts.length > 2 ? parts[0] : '',
+          district: parts.length > 1 ? parts[parts.length-2] : '',
+          city: parts.length > 0 ? parts[parts.length-1] : '',
+          description: data.description || '',
+          commit: true
+        });
+        if (data.images && data.images.length > 0) {
+            setExistingImages(data.images);
+            setPreviewImages(data.images.map(img => img.startsWith('http') ? img : `${API_URL}/${img.replace(/\\/g, '/')}`));
+        } else if (data.image) {
+            setExistingImages([data.image]);
+            setPreviewImages([data.image.startsWith('http') ? data.image : `${API_URL}/${data.image.replace(/\\/g, '/')}`]);
+        }
+      } catch (err) {
+        toast.error('Lỗi', 'Không tải được thông tin bài đăng');
+      }
+    };
+    fetchPost();
+  }, [id, API_URL]);
+
 
   useEffect(() => {
     if (!user) {
@@ -117,8 +113,8 @@ export default function CreatePostPage() {
     // Fetch categories
     axios.get(`${API_URL}/api/categories`)
       .then(res => setCategories(res.data))
-      .catch(err => setCategories([{ name: 'Điện tử & Công nghệ' }]));
-  }, [API_URL, navigate, user]);
+      .catch(err => setCategories([{ name: 'Điện tử - Công nghệ' }]));
+  }, []);
 
   useEffect(() => {
     if (formData.city && provinces.length > 0) {
@@ -157,38 +153,30 @@ export default function CreatePostPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (files.length === 0) return toast.warning('Chú ý', "Vui lòng tải lên ít nhất 1 hình ảnh sản phẩm!");
-    if (!formData.title.trim()) return toast.warning('Chú ý', "Vui lòng nhập tiêu đề tin đăng!");
-    if (!formData.category1) return toast.warning('Chú ý', "Vui lòng chọn danh mục cấp 1!");
-    if (!formData.price || Number(formData.price) <= 0) return toast.warning('Chú ý', "Vui lòng nhập giá bán hợp lệ!");
-    if (!formData.description.trim()) return toast.warning('Chú ý', "Vui lòng nhập mô tả chi tiết sản phẩm!");
-    if (!formData.city || !formData.district || !formData.ward) return toast.warning('Chú ý', "Vui lòng chọn đầy đủ Tỉnh/Thành phố, Quận/Huyện, Phường/Xã!");
     if (!formData.commit) return toast.warning('Chú ý', "Vui lòng xác nhận cam kết!");
     if (isSubmitting) return;
 
     setIsSubmitting(true);
 
     const data = new FormData();
-    const authorId = user?._id || user?.id || '';
-    if (authorId) data.append('author', authorId); 
-    data.append('title', formData.title.trim()); 
+    data.append('author', user._id); 
+    data.append('title', formData.title); 
     data.append('price', formData.price);
     data.append('category', formData.category1);
     data.append('description', formData.description);
     data.append('quantity', 1);
     data.append('location', `${formData.ward}, ${formData.district}, ${formData.city}`);
-    data.append('details', JSON.stringify({ brand: formData.brand, condition: formData.condition || 'Cũ' }));
+    data.append('details', JSON.stringify({ brand: formData.brand, condition: formData.condition }));
     
     files.forEach(file => data.append('images', file));
 
     try {
-        await axiosClient.post(`/api/posts`, data);
-        toast.success('Thành công', "Đăng tin thành công và đang chờ duyệt!");
+        await axiosClient.put(`/api/posts/${id}`, data);
+        toast.success('Thành công', "Cập nhật tin thành công và đang chờ duyệt!");
         navigate('/profile');
     } catch (error) { 
         console.error("Lỗi đăng bài:", error);
-        const errMsg = error.response?.data?.message || "Lỗi đăng tin! Vui lòng thử lại sau.";
-        toast.error('Lỗi', errMsg);
+        toast.error('Lỗi', "Lỗi cập nhật tin!");
         setIsSubmitting(false);
     }
   };
@@ -299,7 +287,7 @@ export default function CreatePostPage() {
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
                         <div>
                             <label className="block text-sm font-bold text-[#1C1917] mb-1.5">Danh mục cấp 1 <span className="text-red-500">*</span></label>
-                            <select required className="w-full h-11 px-4 rounded-xl border border-stone-200 bg-stone-50 appearance-none focus:outline-none focus:border-[#FACC15]" value={formData.category1} onChange={e => {
+                            <select className="w-full h-11 px-4 rounded-xl border border-stone-200 bg-stone-50 appearance-none focus:outline-none focus:border-[#FACC15]" value={formData.category1} onChange={e => {
                                 const cat1 = e.target.value;
                                 const data = getCategoryData(cat1);
                                 setFormData({
@@ -523,7 +511,7 @@ export default function CreatePostPage() {
                             ) : (
                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
                             )}
-                            {isSubmitting ? 'Đang xử lý...' : 'Đăng tin ngay'}
+                            {isSubmitting ? 'Đang xử lý...' : 'Cập nhật tin'}
                         </button>
                     </div>
                 </div>

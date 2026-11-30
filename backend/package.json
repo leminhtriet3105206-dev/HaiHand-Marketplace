@@ -12,7 +12,10 @@
     "image:verify-enn": "node scripts/setup-image-enn.js",
     "test:image": "node --test test/imageEnn.test.js test/chatbotRelevance.test.js",
     "image:train-reranker": "node scripts/train-image-reranker.js",
-    "test": "jest --runInBand test/shippingController.test.js test/webhook.test.js test/phase0_infra.test.js test/behaviorAndRecommendation.test.js test/trackApi.test.js test/ghnLocations.test.js test/shippingQuoteFallback.test.js test/vnpayPaymentUrl.test.js test/adminPortal.test.js test/chatPhaseA.test.js test/sellerChatPhaseB.test.js test/analyticsTrackPhase1.test.js test/analyticsCheckoutPhase3.test.js test/analyticsAdminPhase5.test.js test/analyticsSellerPhase6.test.js test/phase1 test/phase2 test/phase3 && node --test test/chatbotRelevance.test.js test/password.test.js test/imageEnn.test.js"
+    "test": "npm run test:jest && npm run test:node",
+    "test:jest": "jest --runInBand",
+    "test:node": "node --test test/chatbotRelevance.test.js test/password.test.js test/imageEnn.test.js",
+    "test:integration": "node test/messageForward.integration.js"
   },
   "keywords": [],
   "author": "",
@@ -48,5 +51,15 @@
   "devDependencies": {
     "jest": "^30.5.2",
     "supertest": "^7.3.1"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testMatch": [
+      "<rootDir>/test/**/*.test.js"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "<rootDir>/test/(chatbotRelevance|password|imageEnn)\\.test\\.js$"
+    ]
   }
 }

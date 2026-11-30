@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import axios from "axios";
-import { AppHeader } from "../../components/AppHeader";
-import { AppFooter } from "../../components/AppFooter";
+import { AppHeader } from "../../components/layout/AppHeader";
+import { AppFooter } from "../../components/layout/AppFooter";
 import axiosClient from "../../api/axiosClient";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:4000";

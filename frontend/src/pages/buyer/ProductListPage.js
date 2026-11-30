@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import axios from 'axios';
-import { AppHeader } from '../../components/AppHeader';
-import { AppFooter } from '../../components/AppFooter';
+import { AppHeader } from '../../components/layout/AppHeader';
+import { AppFooter } from '../../components/layout/AppFooter';
 import { ProductCard } from '../../components/ProductCard';
 import { getProductImageUrl } from '../../utils/productMapper';
 import { track as trackAnalytics } from '../../analytics/tracker';

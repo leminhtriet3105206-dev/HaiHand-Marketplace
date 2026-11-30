@@ -1,6 +1,6 @@
 import React from 'react';
-import { AppHeader } from '../../components/AppHeader';
-import { AppFooter } from '../../components/AppFooter';
+import { AppHeader } from '../../components/layout/AppHeader';
+import { AppFooter } from '../../components/layout/AppFooter';
 
 const FAQPage = () => {
   return (

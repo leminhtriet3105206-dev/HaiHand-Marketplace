@@ -26,7 +26,7 @@ import PublicProfile from './pages/buyer/PublicProfile';
 import FollowPage from './pages/buyer/FollowPage';
 import ProductListPage from './pages/buyer/ProductListPage';
 import ImageSearchPage from './pages/buyer/ImageSearchPage';
-import FloatingAIChat from './components/FloatingAIChat';
+import FloatingAIChat from './components/layout/FloatingAIChat';
 
 
 // Seller Channel Components

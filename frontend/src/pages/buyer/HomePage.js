@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { AppHeader } from '../../components/AppHeader';
-import { AppFooter } from '../../components/AppFooter';
+import { AppHeader } from '../../components/layout/AppHeader';
+import { AppFooter } from '../../components/layout/AppFooter';
 import { ProductCard } from '../../components/ProductCard';
 import { RecommendationSection } from '../../components/RecommendationSection';
 import { mapPostToProductCard } from '../../utils/productMapper';

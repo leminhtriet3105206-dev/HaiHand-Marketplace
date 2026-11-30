@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { AppHeader } from '../../components/AppHeader';
-import { AppFooter } from '../../components/AppFooter';
+import { AppHeader } from '../../components/layout/AppHeader';
+import { AppFooter } from '../../components/layout/AppFooter';
 import { useToast } from '../../components/Toast';
 import { useConfirm } from '../../components/ConfirmModal';
 import { track as trackAnalytics } from '../../analytics/tracker';

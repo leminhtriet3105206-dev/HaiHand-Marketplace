@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axiosClient from '../api/axiosClient';
+import axiosClient from '../../api/axiosClient';
 import FloatingAdminChat from './FloatingAdminChat';
-import { trackChatProductClick, getAnonymousId } from '../analytics/legacyTracker';
+import { trackChatProductClick, getAnonymousId } from '../../analytics/legacyTracker';
 
 const FloatingAIChat = () => {
     const navigate = useNavigate();

@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useToast } from './Toast';
+import { useToast } from '../Toast';
 
 // Decommissioned in B2C Multi-Vendor platform: buyers do not post ads
 const PostAdFAB = () => null;

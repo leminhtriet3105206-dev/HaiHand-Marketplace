@@ -373,3 +373,39 @@ Không có backend khi chụp nên các trang cần đăng nhập (giỏ hàng, 
 - `src/App.test.js` là test mẫu của create-react-app, tìm chữ "learn react" không còn trên trang.
 - `src/pages/seller/SellerOrders.test.js` (3 test GHN): render `SellerOrders` không bọc `<Router>` nên `useNavigate()` báo lỗi.
 - Cả hai là lỗi của test, không phải của code; sửa chúng là thay đổi test, nên để bạn quyết định (có thể làm riêng sau R8).
+
+## R8 – Scripts, tài liệu, README (2026-11-30)
+
+Quyết định của bạn: giữ `designs/` và `stitch_haihand/` trong repo, dời vào `docs/design/` (hai thư mục chỉ khoảng 4,3 MB, 92 file; xóa cũng không làm repo nhẹ đi vì lịch sử git vẫn giữ).
+
+### Thay đổi
+
+| Commit | Thay đổi |
+|---|---|
+| `refactor(R8): group backend/scripts ...` | 50 file vào `migrations/` (12), `seed/` (11), `image-search/` (14, gồm `IMAGE-ENN.md`), `audit/` (12), `dev/` (thêm `test-related-query.js`). Script không khớp mẫu tên trong RESTRUCTURE.md được xếp theo việc chúng làm (ví dụ `apply-official-product-images` vào `seed/` cùng `prepare-official-product-images`). Đường dẫn trỏ ra ngoài `scripts/` thêm một `../`: `require('../models/...')`, `path.join(__dirname, '../.env')`, `'../../output'`, `'../data/...'`. Script kiểm tra đã so mọi đường dẫn `__dirname` và `require` trước/sau: cùng file đích. Đường dẫn tương đối theo thư mục đang đứng (`'../output/...'` khi chạy trong `backend/`) không đổi. `package.json`: 6 lệnh npm trỏ tới `scripts/image-search/`. |
+| `refactor(R8): move the cosine report generators to docs/tools` | `create-cosine-docx.py` (dùng `Path(__file__).parents[2]`, vẫn là gốc repo), `render-cosine-docx.ps1` (đường dẫn theo thư mục đang đứng). Không sửa nội dung. |
+| `refactor(R8): move designs/ and stitch_haihand/ to docs/design` | `designs/*` → `docs/design/*`, `stitch_haihand/` → `docs/design/mobile-stitch/`. Nội dung không đổi (không có liên kết tương đối ra ngoài thư mục). Sửa 2 liên kết trong `mobile/README.md`. |
+| `refactor(R8): move Start-HaiHand-Mobile.ps1 to mobile/scripts` | `Push-Location (Join-Path $PSScriptRoot 'mobile')` → `(Join-Path $PSScriptRoot '..')`, vẫn vào `mobile/`. Sửa lệnh chạy trong `mobile/README.md`. |
+| `docs(R8): add backend/scripts/README.md` | Mục đích, lệnh chạy, có ghi DB không; cột "Đã chạy" để bạn điền vì code không cho biết. |
+| `docs(R8): rewrite README ...` | README mới: giới thiệu, sơ đồ thư mục, yêu cầu, biến môi trường, chạy local và docker-compose, chạy test, nơi để tài liệu. Phần kiến trúc gợi ý, API, quyền riêng tư, dữ liệu demo của README cũ chuyển nguyên sang `docs/RECOMMENDATIONS.md`. |
+
+Không có `.env.example` trong bản upload (bản upload không chứa file bắt đầu bằng dấu chấm); README trỏ tới `backend/.env.example` và `analytics/.env.example` như tài liệu cũ.
+
+### Kiểm tra cuối
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `docs/routes.after.txt` / `routes.after.ordered.txt` | 231 dòng: 218 dòng của `routes.before.txt` giống hệt + 13 dòng `ROUTER / [router]` (R5). Kiểm tra thứ tự: OK |
+| `npm test` backend | 41 suite, Jest 237, node 26, thoát 0 |
+| Frontend build | Thành công, 22 cảnh báo như mốc ban đầu |
+| Test frontend | 7 pass, 4 fail (lỗi sẵn của test, xem R7) |
+| pytest | 6/6 |
+| `npm ci` backend, frontend (bản sạch) | Thành công |
+| `docker compose config --services` | backend, frontend |
+| `git ls-files -ci --exclude-standard` | Rỗng |
+
+### Lỗi / việc còn lại (chưa sửa)
+
+- `scripts/seed/seed-complete-catalog.js`, `seed-rich-catalog.js` khai báo model `Category` dự phòng với schema riêng (không bắt buộc `image`). Đổi sang `models/Category.js` có thể làm seed lỗi, nên giữ nguyên.
+
+Báo cáo cuối: `docs/RESTRUCTURE_REPORT.md`.

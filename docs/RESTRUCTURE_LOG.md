@@ -287,3 +287,89 @@ Lý do khuyến nghị giữ (khác khuyến nghị ban đầu trong RESTRUCTURE
 
 - Test frontend fail sẵn từ trước R6: `src/App.test.js` (test mặc định của create-react-app tìm chữ "learn react") và 3 test trong `src/pages/seller/SellerOrders.test.js` (GHN). Sẽ xem lại khi xử lý test frontend ở R7, nhưng không sửa logic.
 - Ghi chú (không phải lỗi): `backend/tracking/eventSpec.js` đọc `../../analytics/event_spec.json`; trong Docker file này được mount vào `/analytics/event_spec.json` (docker-compose), nên đường dẫn tương đối vẫn đúng sau khi đổi tên (`/app/tracking` → `/analytics`).
+
+## R7 – Frontend (2026-11-30)
+
+Quyết định của bạn: giữ `AppHeader`/`AppFooter`. Đếm bằng `grep`: `AppHeader` được 26 trang import, `AppFooter` 27 trang; `Header.js`, `Footer.js` (và `Header.css`) không được import ở đâu cả (kể cả `App.js`). Vì vậy chỉ xóa 3 file này, không trang nào phải chuyển bộ header/footer.
+
+### Cách làm
+
+- Chỉ `git mv` và sửa đường dẫn import tương đối (`import`, `import()`, `jest.mock`) bằng script: mỗi import được phân giải theo vị trí cũ rồi tính lại theo vị trí mới. Không sửa dòng code nào khác (diff chỉ gồm dòng import: 179 thêm, 179 bớt trên 63 file).
+- Một commit cho mỗi nhóm: `pages/info`, `pages/auth`, `pages/buyer`, `pages/haipay` + `SellerRegistration`, `components/layout`, `components/auth`, `components/order`, `components/product`, `components/common`, test.
+- `FloatingAIChat`, `FloatingAdminChat` (cửa sổ chat nổi hiển thị trên mọi trang) xếp vào `components/layout/` cùng `PostAdFAB`; `components/chat/` giữ nguyên.
+- Test: chọn kiểu **đặt cạnh file được test**. Chỉ dời `src/analytics/__tests__/tracker.test.js` thành `src/analytics/tracker.test.js`.
+- Không đổi hàng loạt `.js` sang `.jsx`; README ghi quy ước file mới có JSX dùng `.jsx`.
+
+### Đường dẫn cũ → mới (trong `frontend/src/`)
+
+| Cũ | Mới |
+|---|---|
+| `analytics/__tests__/tracker.test.js` | `analytics/tracker.test.js` |
+| `components/RequireAuth.js` | `components/auth/RequireAuth.js` |
+| `components/SellerProtectedRoute.js` | `components/auth/SellerProtectedRoute.js` |
+| `components/Button.js` | `components/common/Button.js` |
+| `components/ConfirmModal.js` | `components/common/ConfirmModal.js` |
+| `components/Toast.js` | `components/common/Toast.js` |
+| `components/AppFooter.js` | `components/layout/AppFooter.js` |
+| `components/AppHeader.js` | `components/layout/AppHeader.js` |
+| `components/FloatingAIChat.js` | `components/layout/FloatingAIChat.js` |
+| `components/FloatingAdminChat.js` | `components/layout/FloatingAdminChat.js` |
+| `components/PostAdFAB.js` | `components/layout/PostAdFAB.js` |
+| `components/OrderDetailModal.js` | `components/order/OrderDetailModal.js` |
+| `components/OrderTrackingTimeline.jsx` | `components/order/OrderTrackingTimeline.jsx` |
+| `components/OrderTrackingTimeline.test.jsx` | `components/order/OrderTrackingTimeline.test.jsx` |
+| `components/ShippingDashboard.jsx` | `components/order/ShippingDashboard.jsx` |
+| `components/ConditionBadge.js` | `components/product/ConditionBadge.js` |
+| `components/ProductCard.js` | `components/product/ProductCard.js` |
+| `components/RecommendationSection.js` | `components/product/RecommendationSection.js` |
+| `pages/LoginPage.js` | `pages/auth/LoginPage.js` |
+| `pages/RegisterPage.js` | `pages/auth/RegisterPage.js` |
+| `pages/CartPage.js` | `pages/buyer/CartPage.js` |
+| `pages/ChatPage.js` | `pages/buyer/ChatPage.js` |
+| `pages/CreatePostPage.js` | `pages/buyer/CreatePostPage.js` |
+| `pages/EditPostPage.js` | `pages/buyer/EditPostPage.js` |
+| `pages/FavoritesPage.js` | `pages/buyer/FavoritesPage.js` |
+| `pages/FollowPage.js` | `pages/buyer/FollowPage.js` |
+| `pages/HomePage.js` | `pages/buyer/HomePage.js` |
+| `pages/ImageSearchPage.css` | `pages/buyer/ImageSearchPage.css` |
+| `pages/ImageSearchPage.js` | `pages/buyer/ImageSearchPage.js` |
+| `pages/InboxPage.js` | `pages/buyer/InboxPage.js` |
+| `pages/PaymentResultPage.js` | `pages/buyer/PaymentResultPage.js` |
+| `pages/ProductDetailPage.js` | `pages/buyer/ProductDetailPage.js` |
+| `pages/ProductListPage.js` | `pages/buyer/ProductListPage.js` |
+| `pages/ProfilePage.js` | `pages/buyer/ProfilePage.js` |
+| `pages/PublicProfile.js` | `pages/buyer/PublicProfile.js` |
+| `pages/HaiPayPage.js` | `pages/haipay/HaiPayPage.js` |
+| `pages/HaiPayResult.js` | `pages/haipay/HaiPayResult.js` |
+| `pages/HaiPayReturn.jsx` | `pages/haipay/HaiPayReturn.jsx` |
+| `pages/AboutPage.js` | `pages/info/AboutPage.js` |
+| `pages/CareersPage.js` | `pages/info/CareersPage.js` |
+| `pages/CommunityStandardsPage.js` | `pages/info/CommunityStandardsPage.js` |
+| `pages/DisputeResolutionPage.js` | `pages/info/DisputeResolutionPage.js` |
+| `pages/EnvironmentalImpactPage.js` | `pages/info/EnvironmentalImpactPage.js` |
+| `pages/FAQPage.js` | `pages/info/FAQPage.js` |
+| `pages/FeeStructurePage.js` | `pages/info/FeeStructurePage.js` |
+| `pages/HelpCenterPage.js` | `pages/info/HelpCenterPage.js` |
+| `pages/PrivacyPage.js` | `pages/info/PrivacyPage.js` |
+| `pages/SafeBuyingGuidePage.js` | `pages/info/SafeBuyingGuidePage.js` |
+| `pages/TermsPage.js` | `pages/info/TermsPage.js` |
+| `pages/SellerRegistration.jsx` | `pages/seller/SellerRegistration.jsx` |
+
+Đã xóa: `components/Header.js`, `components/Footer.js`, `components/Header.css` (không dùng).
+
+### Kiểm tra
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Mọi import tương đối phân giải được file | OK sau từng commit |
+| `npx react-scripts build` | Thành công, 22 cảnh báo, nội dung giống hệt trước (chỉ khác đường dẫn file) |
+| `npm test -- --watchAll=false` | Chạy được: 7 pass, 4 fail; đúng 4 test đã fail trước R7 |
+| Ảnh chụp Playwright trước/sau (22 đường dẫn, bản build tĩnh, chặn API) | Cả 22 ảnh giống hệt từng byte: `/`, `/login`, `/register`, `/products`, `/image-search`, `/terms`, `/privacy`, `/help-center`, `/faq`, `/about`, `/fee-structure`, `/seller-register`, `/haipay`, `/cart`, `/favorites`, `/profile`, `/create-post`, `/checkout`, `/payment-result`, `/haipay-result`, `/seller-channel/login`, `/post/abc` |
+
+Không có backend khi chụp nên các trang cần đăng nhập (giỏ hàng, yêu thích, hồ sơ, đăng tin, thanh toán) đều chuyển về `/login`; phần nội dung sau đăng nhập bạn cần bấm thử với backend thật.
+
+### Lỗi có sẵn phát hiện (chưa sửa)
+
+- `src/App.test.js` là test mẫu của create-react-app, tìm chữ "learn react" không còn trên trang.
+- `src/pages/seller/SellerOrders.test.js` (3 test GHN): render `SellerOrders` không bọc `<Router>` nên `useNavigate()` báo lỗi.
+- Cả hai là lỗi của test, không phải của code; sửa chúng là thay đổi test, nên để bạn quyết định (có thể làm riêng sau R8).

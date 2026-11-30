@@ -9,7 +9,7 @@ Nền tảng thương mại điện tử đa người bán (Multi-Vendor C2C/B2C
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
 │                        TẦNG THU THẬP (TRACKING)                        │
-│  - Frontend tracker.js: sendBeacon / fetch keepalive                   │
+│  - Frontend analytics/legacyTracker.js: sendBeacon / keepalive         │
 │  - Đo Dwell Time qua visibilitychange (5s - 5 phút)                    │
 │  - Chống trùng Product View (30 phút / sản phẩm)                       │
 │  - Ghi nhận Server-Side cho cart_add, favorite_*, purchase             │
@@ -49,6 +49,17 @@ Nền tảng thương mại điện tử đa người bán (Multi-Vendor C2C/B2C
 │ - Chatbot rerank │       │ - Phân bố ngành  │       │                  │
 └──────────────────┘       └──────────────────┘       └──────────────────┘
 ```
+
+---
+
+## 📁 Tracking và Analytics: hai thư mục khác nhau
+
+| Thư mục | Vai trò |
+|---|---|
+| `backend/tracking/` | Code Node ghi sự kiện: `eventSpec.js` (từ điển sự kiện, lọc thuộc tính) và `track.js` (`trackServerEvent`, ghi vào collection `analytics_events`). Dùng bởi `routes/track.js` và các route/controller ghi sự kiện phía server. |
+| `analytics/` (gốc repo) | Pipeline Python đọc dữ liệu sự kiện và tính số liệu, kèm `event_spec.json` (nguồn sự thật của từ điển sự kiện, `backend/tracking/eventSpec.js` đọc file này). |
+| `frontend/src/analytics/tracker.js` | Tracker product analytics (cần người dùng đồng ý) gửi `events[].name` tới `POST /api/track`. |
+| `frontend/src/analytics/legacyTracker.js` | Tracker hành vi cho gợi ý sản phẩm (`UserEvent`), chỉ gửi khi tracker mới cho phép; giữ danh sách "vừa xem" và lựa chọn tắt theo dõi. |
 
 ---
 

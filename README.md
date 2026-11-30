@@ -63,6 +63,15 @@ Nền tảng thương mại điện tử đa người bán (Multi-Vendor C2C/B2C
 
 ---
 
+## 🧩 Cấu trúc và quy ước frontend
+
+- `frontend/src/pages/`: `info/` (trang thông tin, chính sách), `auth/` (đăng nhập, đăng ký), `buyer/` (trang người mua), `seller/` (kênh người bán, đăng ký bán), `checkout/`, `haipay/` (ví HaiPay).
+- `frontend/src/components/`: `layout/` (AppHeader, AppFooter, nút đăng tin, chat nổi), `auth/` (RequireAuth, SellerProtectedRoute), `order/`, `product/`, `chat/`, `common/` (Button, Toast, ConfirmModal).
+- File mới có JSX dùng đuôi `.jsx`. File `.js` cũ giữ nguyên đuôi.
+- Test đặt cạnh file được test, tên `<Tên>.test.js(x)`. Chạy: `cd frontend && npm test -- --watchAll=false`.
+
+---
+
 ## 🚀 Danh Sách API Endpoints Mới
 
 ### 1. Thu thập & Quản lý danh tính

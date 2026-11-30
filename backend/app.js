@@ -1,27 +1,21 @@
 // R0 (RESTRUCTURE): tạo app Express, middleware, Socket.IO và mount route.
 // Kết nối MongoDB và listen nằm ở server.js. Nạp file này không mở kết nối DB, không listen.
 require('dotenv').config();
-const { assertRequiredConfig, getSessionSecret, getVnpayHashSecret } = require('./utils/config');
+const { assertRequiredConfig, getSessionSecret } = require('./utils/config');
 assertRequiredConfig();
 
 const express = require('express');
-const mongoose = require('mongoose');
-const cors = require('cors');
 const multer = require('multer');
 const path = require('path');
 const http = require('http');
 const { Server } = require('socket.io');
-const crypto = require('crypto');
-const jwt = require('jsonwebtoken');
-const querystring = require('qs');
 const Notification = require('./models/Notification');
 const Message = require('./models/Message');
 const User = require('./models/User');
 const SupportConversation = require('./models/SupportConversation');
 const Order = require('./models/Order');
 const { Product, Post } = require('./models/Product');
-const { protect, protectStrict, protectUserOrWallet, optionalJwtAuth, optionalUserOrWallet, isSeller, verifyAdminBearer } = require('./middleware/auth');
-const walletService = require('./services/walletService');
+const { protect } = require('./middleware/auth');
 const { initSocket } = require('./socket');
 const Transaction = require('./models/Transaction');
 const Settings = require('./models/Settings');
@@ -36,37 +30,15 @@ const {
   imageSearchLimiter,
   withdrawLimiter
 } = require('./middleware/security');
-const {
-  CATALOG_VISIBLE,
-  PENDING_PRODUCT_STATUSES,
-  DELETED_PRODUCT_STATUSES,
-  isDeletedProductStatus,
-  canonicalStatus,
-  productOwnerId,
-  orderBuyerId,
-  orderSellerId,
-  isEscrow,
-  sanitizeUser,
-  publicUser,
-  signUserToken,
-  displayProductName,
-  JWT_SECRET
-} = require('./utils/b2c');
+const { sanitizeUser } = require('./utils/b2c');
 const createSellerRouter = require('./routes/seller');
 const createMessagesRouter = require('./routes/messages');
 const haipayRouter = require('./routes/haipay');
-const { refreshProductSearch } = require('./services/chatbotService');
 const shippingRouter = require('./routes/shipping');
 const addressRouter = require('./routes/address');
-const PaymentSession = require('./models/PaymentSession');
-const { checkPrice, checkStock } = require('./utils/productInput');
-const { contentChanged, isAutoApproveOn, statusAfterSellerEdit } = require('./utils/productModeration');
-const { cancelOrder, transitionOrder, refundEscrow, releaseEscrow, OrderError } = require('./services/orderService');
-const { feePercentFromSetting, orderSellerReceive, orderPlatformFee, orderCommissionRate, platformFeeExpr } = require('./utils/fees');
-const { processCheckout, settlePaymentSession } = require('./controllers/checkoutController');
-const { buildVnpayPaymentUrl: buildSignedVnpayPaymentUrl, formatVnpayDate, verifyVnpayChecksumStrict } = require('./utils/vnpay');
+const { processCheckout } = require('./controllers/checkoutController');
 const { isHash, verifyPassword, hashPassword } = require('./utils/password');
-const { mongoSanitizeMiddleware, escapeRegex } = require('./middleware/validate');
+const { mongoSanitizeMiddleware } = require('./middleware/validate');
 const trackRouter = require('./routes/track');
 const { trackServerEvent } = require('./analytics/track');
 const recommendationsRouter = require('./routes/recommendations');
@@ -86,8 +58,6 @@ const createChatbotRouter = require('./routes/chatbot');
 const createSupportRouter = require('./routes/support');
 const UserEvent = require('./models/UserEvent');
 const {
-  recordServerEvent,
-  mergeUserIdentity,
   runNightlyMaintenance
 } = require('./services/behaviorAnalysisService');
 
@@ -148,23 +118,18 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use('/uploads', express.static(path.join(__dirname, 'public', 'uploads')));
 
-
-
 const fs = require('fs');
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
-
 const cloudinary = require('cloudinary').v2;
 const { CloudinaryStorage } = require('multer-storage-cloudinary');
-
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
   api_secret: process.env.CLOUDINARY_API_SECRET
 });
-
 
 const uploadDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadDir)) {
@@ -181,18 +146,12 @@ const storage = new CloudinaryStorage({
 
 const upload = multer({ storage: storage });
 
-
-
-
-
 const Category = require('./models/Category');
 const Revenue = require('./models/Revenue');
-const Review = require('./models/Review');
 const UserNotification = require('./models/UserNotification');
 const Report = require('./models/Report');
-const Follow = require('./models/Follow');
 
-const socketHub = initSocket(io);
+initSocket(io);
 
 const notificationService = require('./utils/notificationService');
 notificationService.init(io);
@@ -220,8 +179,6 @@ app.use(session({
 const { issueCsrfCookie, requireCsrf } = require('./middleware/csrf');
 app.use(issueCsrfCookie({ secure: isCookieSecure }));
 app.use(requireCsrf({ exempt: ['/login', '/register', '/api/admin/login'] }));
-
-const { requireAdmin, requireAdminJWT, requireSelfParam } = require('./middleware/adminGuards');
 
 app.use(createSellerRouter({ upload, sendNotification, sendAdminNotification, io }));
 const webhookRouter = require('./routes/webhook');
@@ -267,8 +224,6 @@ app.use(
 
 app.use(createAdminApiRouter({ sendNotification }));
 
-
-
 app.use(createPostsRouter({ sendAdminNotification, upload }));
 app.use(createUsersRouter({ sendAdminNotification, sendNotification, upload }));
 app.use(createAuthRouter());
@@ -279,26 +234,11 @@ app.use(createNotificationsRouter());
 
 app.use(createReportsRouter({ sendAdminNotification }));
 
-
-
-
-
-
-
-
 app.use(createFavoritesRouter());
 app.use(createCartRouter());
 
-
-
-
-
-
 // Mount /api/messages router (A3: bắt buộc JWT protectStrict, xóa clear-all)
 app.use('/api/messages', createMessagesRouter({ io, sendNotification }));
-
-
-
 
 app.use(createSupportRouter());
 app.use(createChatbotRouter());

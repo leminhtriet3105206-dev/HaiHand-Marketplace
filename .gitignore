@@ -49,3 +49,12 @@ uploads
 .codegraph/
 scratch_screen.html
 *.lnk
+
+# R1 (RESTRUCTURE)
+**/__pycache__/
+*.pyc
+.playwright-cli/
+repomix-output*.xml
+output/
+*.log
+frontend/build/

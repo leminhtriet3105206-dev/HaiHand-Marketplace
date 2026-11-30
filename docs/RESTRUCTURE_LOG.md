@@ -127,3 +127,31 @@ File test mới thêm vào `test/` sau này sẽ tự được Jest chạy, khô
 - 4 suite cần app `admin/` (`analyticsAdminPhase5`, `phase1/a2_adminAppWithdraw`, `phase1/a3_adminLogin`, `phase3/c2_admin`) vẫn chạy trong `npm test`, với điều kiện đã `npm ci` trong `admin/`. Không đánh dấu skip; R4 sẽ quyết định khi gộp admin.
 - Jest vẫn in "did not exit one second after the test run" (còn timer/kết nối mở) nhưng thoát mã 0. Không sửa ở R2.
 - `dump-routes` giống hệt `docs/routes.before.txt`. Không đụng frontend và analytics nên không chạy lại build và pytest.
+
+## R3 – Một nguồn model duy nhất (2026-11-30, phần 1)
+
+### Đã làm: model inline của backend
+
+`refactor(R3): move inline models from app.js to backend/models/`: dời nguyên văn 6 model đang định nghĩa trong `backend/app.js` (trước là `server.js`) sang file riêng, `app.js` require lại đúng chỗ cũ.
+
+| Model | File mới | Collection |
+|---|---|---|
+| Category | `backend/models/Category.js` | `categories` |
+| Revenue | `backend/models/Revenue.js` | `revenues` |
+| Review | `backend/models/Review.js` | `reviews` |
+| UserNotification | `backend/models/UserNotification.js` | `usernotifications` |
+| Report | `backend/models/Report.js` (giữ index unique `{reporter, post}` của C1) | `reports` |
+| Follow | `backend/models/Follow.js` | `follows` |
+
+Mỗi file vẫn dùng `mongoose.models.X || mongoose.model('X', …)`. Không còn định nghĩa model nào trong backend ngoài `backend/models/` (route và service không có model inline).
+
+Kiểm tra: danh sách model đã đăng ký, collection, path và index của toàn bộ 22 model trước và sau giống hệt. `dump-routes` (bản sắp xếp và bản theo thứ tự mount) giống hệt. `npm test`: Jest 244/244, node 26/26, thoát mã 0.
+
+### Chờ bạn quyết định: model của `admin/`
+
+Bảng khác biệt 14 model admin so với backend và đề xuất hợp nhất nằm trong doc "R3: khác biệt model admin và backend". 4 model có khác biệt ảnh hưởng hành vi: Category (`image` bắt buộc ở backend), Post/Product và User (admin sắp xếp theo `date`), Message (admin dùng `timestamp`). Khuyến nghị: gộp khi bỏ app admin ở R4 thay vì sửa schema backend bây giờ.
+
+### Lỗi có sẵn phát hiện (chưa sửa)
+
+- `backend/routes/adminPortal.js` (dòng 699, 766, 893) và `admin/app.js` sắp xếp bài, người dùng, danh mục theo `date`, nhưng schema backend không có `date`, nên bản ghi do backend tạo bị xếp cuối danh sách. Nên sửa riêng bằng cách sắp xếp theo `createdAt`.
+- `admin/app.js` tạo danh mục không ảnh với `image: ''`; nếu dùng schema backend (`image` bắt buộc) thì lưu lỗi và bị `catch` nuốt im lặng.

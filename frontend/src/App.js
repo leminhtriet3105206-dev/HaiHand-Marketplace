@@ -16,7 +16,7 @@ import FavoritesPage from './pages/buyer/FavoritesPage';
 import CartPage from './pages/buyer/CartPage';
 import CheckoutPage from './pages/checkout/CheckoutPage';
 import EditPostPage from './pages/buyer/EditPostPage';
-import HaiPayReturn from './pages/HaiPayReturn';
+import HaiPayReturn from './pages/haipay/HaiPayReturn';
 import HaiPayLayout from './pages/haipay/HaiPayLayout';
 import HaiPayDashboard from './pages/haipay/HaiPayDashboard';
 import HaiPayLogin from './pages/haipay/HaiPayLogin';
@@ -30,7 +30,7 @@ import FloatingAIChat from './components/FloatingAIChat';
 
 
 // Seller Channel Components
-import SellerRegistration from './pages/SellerRegistration';
+import SellerRegistration from './pages/seller/SellerRegistration';
 import SellerProtectedRoute from './components/SellerProtectedRoute';
 import SellerLayout from './pages/seller/SellerLayout';
 import SellerDashboard from './pages/seller/SellerDashboard';

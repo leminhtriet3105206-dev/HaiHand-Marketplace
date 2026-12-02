@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Quản trị (admin)
+// API JSON cho admin (/api/admin/*): đăng nhập, thống kê, người dùng, cài đặt, bài đăng, đơn hàng, giải ngân/hoàn tiền, rút tiền; cấu hình công khai GET /api/settings.
+// ============================================================================
 // R5 (RESTRUCTURE): API JSON cho admin (/api/admin/*, JWT hoặc session) và cấu hình công khai GET /api/settings.
 // Dời nguyên khối từ backend/app.js (trước là server.js), không sửa logic.
 const express = require('express');
@@ -19,6 +23,7 @@ const { requireAdmin, requireAdminJWT } = require('../middleware/adminGuards');
 module.exports = function createAdminApiRouter({ sendNotification }) {
   const router = express.Router();
 
+  // ---------- Đăng nhập admin (JWT) ----------
   router.post('/api/admin/login', async (req, res) => {
     try {
       // A3: ép kiểu chuỗi để chặn NoSQL injection, so khớp mật khẩu bằng bcrypt
@@ -53,6 +58,7 @@ module.exports = function createAdminApiRouter({ sendNotification }) {
     }
   });
 
+  // ---------- Thống kê tổng quan ----------
   router.get('/api/admin/dashboard-stats', requireAdminJWT, async (req, res) => {
     const safe = async (label, fn, fallback) => {
       try { return await fn(); } catch (e) { console.error(`Dashboard error [${label}]:`, e.message); return fallback; }
@@ -107,6 +113,7 @@ module.exports = function createAdminApiRouter({ sendNotification }) {
     }
   });
 
+  // ---------- Quản lý người dùng ----------
   // Thêm Admin REST APIs cho React Frontend
   router.get('/api/admin/users', requireAdminJWT, async (req, res) => {
     try {
@@ -181,6 +188,7 @@ module.exports = function createAdminApiRouter({ sendNotification }) {
     } catch (error) { res.status(500).json({ message: 'Lỗi khi khôi phục người dùng' }); }
   });
 
+  // ---------- Cài đặt hệ thống ----------
   // Admin Global Settings APIs
   router.get('/api/admin/settings', requireAdminJWT, async (req, res) => {
     try {
@@ -215,6 +223,7 @@ module.exports = function createAdminApiRouter({ sendNotification }) {
     } catch (error) { res.status(500).json({ message: 'Lỗi cập nhật cấu hình hệ thống' }); }
   });
 
+  // ---------- Cấu hình công khai ----------
   // Public Global Settings (Safe read for clients)
   router.get('/api/settings', async (req, res) => {
     try {
@@ -234,6 +243,7 @@ module.exports = function createAdminApiRouter({ sendNotification }) {
     } catch (error) { res.status(500).json({ message: 'Lỗi tải cấu hình' }); }
   });
 
+  // ---------- Bài đăng ----------
   router.get('/api/admin/posts', requireAdminJWT, async (req, res) => {
     try {
       const { search, status, page = 1, limit = 10 } = req.query;
@@ -271,6 +281,7 @@ module.exports = function createAdminApiRouter({ sendNotification }) {
 
   // Legacy Admin SSR routes removed (handled by routes/adminPortal.js)
 
+  // ---------- Đơn hàng, giải ngân, hoàn tiền ----------
   // Replace existing /api/admin/orders with JWT auth and pagination
   router.get('/api/admin/orders', requireAdminJWT, async (req, res) => {
     try {
@@ -392,6 +403,7 @@ module.exports = function createAdminApiRouter({ sendNotification }) {
 
   // Legacy /api/admin/notifications & /admin/reports removed (handled by routes/adminPortal.js)
 
+  // ---------- Liên hệ ----------
   /** [API] Lấy thông tin Admin đầu mối để mở chat CSKH (fallback sang Settings mặc định để tránh lỗi console) */
   router.get('/api/admin/contact', async (req, res) => {
     try {
@@ -439,6 +451,7 @@ module.exports = function createAdminApiRouter({ sendNotification }) {
   // C8: GET /api/admin/unread-chats và /api/admin/test-notif đã có trong routes/adminPortal.js (checkLogin) -> bỏ bản trùng không xác thực
 
 
+  // ---------- Duyệt rút tiền ----------
   router.put('/api/admin/withdraw/:id/approve', requireAdminJWT, async (req, res) => {
     try {
       if (!mongoose.Types.ObjectId.isValid(req.params.id)) {

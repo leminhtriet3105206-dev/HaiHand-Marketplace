@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Vận chuyển & địa chỉ (GHN)
+// Webhook GHN cập nhật trạng thái vận đơn (/api/webhook/ghn).
+// ============================================================================
 const express = require('express');
 const router = express.Router();
 const { handleGHNWebhook } = require('../controllers/webhookController');

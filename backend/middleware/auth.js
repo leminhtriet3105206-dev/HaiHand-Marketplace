@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Xác thực & tài khoản
+// Middleware xác thực JWT: protect, protectStrict, optionalJwtAuth, isSeller, xác thực admin bằng Bearer.
+// ============================================================================
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { JWT_SECRET } = require('../utils/b2c');

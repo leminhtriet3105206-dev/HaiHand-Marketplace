@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// Banner xin đồng ý theo dõi.
+// ============================================================================
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { getConsent, setConsent, isDoNotTrackEnabled, initTracker } from './tracker';

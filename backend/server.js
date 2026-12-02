@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Điểm chạy backend: kết nối MongoDB rồi listen cổng PORT (mặc định 4000).
+// ============================================================================
 // R0 (RESTRUCTURE): điểm khởi động backend, chỉ kết nối MongoDB và listen.
 // App Express, middleware, route và Socket.IO được tạo trong app.js.
 const mongoose = require('mongoose');

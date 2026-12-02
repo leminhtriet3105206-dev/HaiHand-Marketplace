@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Tin nhắn & chat hỗ trợ
+// Cửa sổ chat hỗ trợ với admin.
+// ============================================================================
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Đặt hàng & đơn hàng
+// API đơn hàng: đặt hàng theo user, người bán xác nhận, hủy, người mua xác nhận đã nhận, danh sách đơn.
+// ============================================================================
 // R5 (RESTRUCTURE): đơn hàng phía người mua/người bán: checkout theo user, xác nhận, hủy, đã nhận, danh sách đơn.
 // Dời nguyên khối từ backend/app.js (trước là server.js), không sửa logic.
 const express = require('express');
@@ -11,6 +15,7 @@ const { trackServerEvent } = require('../tracking/track');
 module.exports = function createOrdersRouter() {
   const router = express.Router();
 
+  // ---------- Đặt hàng ----------
   // ==========================================
   // CHECKOUT CONTROLLER (POST /api/users/:userId/checkout & /api/checkout)
   // ==========================================
@@ -22,6 +27,7 @@ module.exports = function createOrdersRouter() {
     return processCheckout(req, res, next);
   });
 
+  // ---------- Phía người bán: danh sách, xác nhận ----------
   router.get('/api/orders/seller/:sellerId', protect, async (req, res) => {
     try {
       const sellerId = req.params.sellerId;
@@ -62,6 +68,7 @@ module.exports = function createOrdersRouter() {
     }
   });
 
+  // ---------- Hủy đơn / xác nhận đã nhận ----------
   router.put('/api/orders/:orderId/cancel', protect, async (req, res) => {
     try {
       const order = await Order.findById(req.params.orderId);
@@ -120,6 +127,7 @@ module.exports = function createOrdersRouter() {
     }
   });
 
+  // ---------- Danh sách đơn của người mua ----------
   router.get('/api/users/:userId/orders', protect, async (req, res) => {
     try {
       const userId = req.params.userId;

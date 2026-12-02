@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Trợ lý AI: chatbot & tìm kiếm bằng ảnh
+// Cửa sổ trợ lý AI nổi (hỏi đáp, tìm bằng ảnh).
+// ============================================================================
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';

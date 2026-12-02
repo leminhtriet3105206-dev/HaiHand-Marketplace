@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Vận chuyển & địa chỉ (GHN)
+// Bảng đối soát vận đơn GHN (mô phỏng).
+// ============================================================================
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Truck, CheckCircle, Clock, RotateCcw, RefreshCw } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';

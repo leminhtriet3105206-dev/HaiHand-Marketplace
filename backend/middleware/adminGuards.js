@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Quản trị (admin)
+// Middleware quyền admin (session hoặc JWT) và kiểm tra chính chủ theo tham số URL.
+// ============================================================================
 // R5 (RESTRUCTURE): middleware quyền admin / chính chủ, dời nguyên văn từ backend/app.js.
 const { verifyAdminBearer } = require('./auth');
 

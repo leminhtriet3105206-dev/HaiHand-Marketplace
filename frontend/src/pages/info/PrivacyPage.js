@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Trang thông tin & chính sách
+// Chính sách bảo mật, bật/tắt theo dõi hành vi.
+// ============================================================================
 import React, { useState } from 'react';
 import { AppHeader } from '../../components/layout/AppHeader';
 import { AppFooter } from '../../components/layout/AppFooter';

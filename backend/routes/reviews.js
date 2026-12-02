@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Đánh giá & báo cáo vi phạm
+// API đánh giá người bán sau khi nhận hàng (POST /api/reviews).
+// ============================================================================
 // R5 (RESTRUCTURE): đánh giá người bán (POST /api/reviews).
 // Dời nguyên khối từ backend/app.js (trước là server.js), không sửa logic.
 const express = require('express');

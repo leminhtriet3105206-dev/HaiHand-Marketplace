@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Xác thực & tài khoản
+// API đăng ký, đăng nhập, gửi OTP, quên/đặt lại mật khẩu (/api/users/...).
+// ============================================================================
 // R5 (RESTRUCTURE): đăng ký, đăng nhập, OTP, quên/đặt lại mật khẩu.
 // Dời nguyên khối từ backend/app.js (trước là server.js), không sửa logic.
 const express = require('express');
@@ -14,10 +18,12 @@ const RESET_OTP_GENERIC_MESSAGE = 'Nếu email này đã đăng ký, mã OTP đ�
 module.exports = function createAuthRouter() {
   const router = express.Router();
 
+  // ---------- Quên mật khẩu / OTP ----------
   router.post('/api/users/forgot-password', async (req, res) => {
     res.status(410).json({ message: 'Vui lòng đặt lại mật khẩu bằng mã OTP.' });
   });
 
+  // ---------- Đăng nhập / đăng ký ----------
   router.post('/api/users/login', async (req, res) => {
     try {
       const { email, password, anonymousId } = req.body;
@@ -94,6 +100,7 @@ module.exports = function createAuthRouter() {
     } catch (error) { res.status(500).json({ message: 'Lỗi server khi đăng ký' }); }
   });
 
+  // ---------- Quên mật khẩu / OTP ----------
   // A9: dùng otpService (cooldown 60s, đếm sai nguyên tử); không tiết lộ email có tồn tại hay không
   router.post('/api/users/send-otp', async (req, res) => {
     try {

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Trang thông tin & chính sách
+// Trang thông tin tĩnh.
+// ============================================================================
 import React from 'react';
 import { AppHeader } from '../../components/layout/AppHeader';
 import { AppFooter } from '../../components/layout/AppFooter';

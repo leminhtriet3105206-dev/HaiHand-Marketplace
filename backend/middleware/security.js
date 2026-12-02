@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Helmet, CORS, các bộ giới hạn tần suất (đăng nhập, OTP, chatbot, tìm ảnh, rút tiền).
+// ============================================================================
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');

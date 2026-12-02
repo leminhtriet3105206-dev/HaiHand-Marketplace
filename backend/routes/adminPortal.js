@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Quản trị (admin)
+// Trang admin EJS (cổng 4000): đăng nhập, dashboard, doanh thu, rút tiền, đơn hàng, báo cáo, chat hỗ trợ, duyệt tin, người dùng, người bán, danh mục.
+// ============================================================================
 const express = require('express');
 const mongoose = require('mongoose');
 const { createAnalyticsRouter } = require('./adminAnalytics');
@@ -143,6 +147,7 @@ function createAdminPortalRouter({
       .catch(() => (isApi ? res.status(503).json({ success: false, error: 'Không kiểm tra được quyền quản trị' }) : res.status(503).send('Không kiểm tra được quyền quản trị')));
   };
 
+  // ---------- Đăng nhập / đăng ký / đăng xuất admin ----------
   // --- AUTH & ENTRY ---
   router.get('/login', (req, res) => res.render('login', { error: null }));
 
@@ -242,6 +247,7 @@ function createAdminPortalRouter({
     });
   });
 
+  // ---------- Dashboard ----------
   router.get('/dashboard', checkLogin, (req, res) => {
     res.redirect('/');
   });
@@ -378,6 +384,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Doanh thu ----------
   // --- FINANCE ---
   router.get('/admin/revenue', checkLogin, async (req, res) => {
     try {
@@ -391,6 +398,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Duyệt rút tiền ----------
   router.get('/admin/withdrawals', checkLogin, async (req, res) => {
     try {
       const withdrawals = await safeQuery('withdrawals', () => Transaction.find({ type: 'Rút tiền' })
@@ -422,6 +430,7 @@ function createAdminPortalRouter({
   router.post('/admin/withdrawals/approve/:id', checkLogin, handleWithdrawalAction('approve'));
   router.post('/admin/withdrawals/reject/:id', checkLogin, handleWithdrawalAction('reject'));
 
+  // ---------- Đơn hàng ----------
   // --- COMMERCE ---
   router.get('/orders', checkLogin, async (req, res) => {
     try {
@@ -488,6 +497,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Báo cáo vi phạm ----------
   // --- REPORTS ---
   router.get('/admin/reports', checkLogin, async (req, res) => {
     try {
@@ -530,6 +540,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Chat hỗ trợ khách hàng ----------
   // --- SUPPORT CHAT ---
   router.get('/admin/chat', checkLogin, (req, res) => {
     res.render('admin-chat', { active: 'chat' });
@@ -639,6 +650,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Thông báo cho admin ----------
   // --- ADMIN NOTIFICATIONS & BADGES ---
   router.get('/api/admin/notifications', checkLogin, async (req, res) => {
     try {
@@ -662,6 +674,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Chat hỗ trợ khách hàng ----------
   router.get('/api/admin/unread-chats', checkLogin, async (req, res) => {
     try {
       const admin = await supportAccount();
@@ -674,6 +687,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Thông báo cho admin ----------
   router.get('/api/admin/test-notif', checkLogin, async (req, res) => {
     try {
       const notif = new Notification({
@@ -693,6 +707,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Duyệt tin đăng ----------
   // --- POSTS MANAGEMENT ---
   router.get('/posts', checkLogin, async (req, res) => {
     try {
@@ -760,6 +775,7 @@ function createAdminPortalRouter({
     res.redirect('/posts');
   });
 
+  // ---------- Quản lý người dùng ----------
   // --- USERS & SELLERS ---
   router.get('/users', checkLogin, async (req, res) => {
     try {
@@ -770,6 +786,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Duyệt người bán ----------
   router.get('/admin/seller-applications', checkLogin, async (req, res) => {
     try {
       const applications = await User.find({ sellerStatus: { $in: ['pending', 'approved', 'rejected'] } })
@@ -811,6 +828,7 @@ function createAdminPortalRouter({
     res.redirect('/admin/seller-applications');
   });
 
+  // ---------- Quản lý người dùng ----------
   router.post('/api/admin/users/toggle-lock/:id', checkLogin, async (req, res) => {
     try {
       const user = await User.findById(req.params.id);
@@ -840,6 +858,7 @@ function createAdminPortalRouter({
     res.redirect('/users');
   });
 
+  // ---------- Cài đặt tự duyệt tin ----------
   router.get('/api/admin/settings/auto-approve', checkLogin, async (req, res) => {
     try {
       const setting = await GlobalSetting.getGlobal();
@@ -860,6 +879,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Quản lý người dùng ----------
   router.get('/users/edit/:id', checkLogin, async (req, res) => {
     try {
       const user = await User.findById(req.params.id);
@@ -887,6 +907,7 @@ function createAdminPortalRouter({
     res.redirect('/users');
   });
 
+  // ---------- Danh mục ----------
   // --- CATEGORIES ---
   router.get('/categories', checkLogin, async (req, res) => {
     try {
@@ -944,6 +965,7 @@ function createAdminPortalRouter({
     res.redirect('/categories');
   });
 
+  // ---------- Phân tích hành vi ----------
   // --- BEHAVIOR ANALYTICS (AI RECOMMENDATIONS) ---
   router.get('/admin/behavior-analytics', checkLogin, async (req, res) => {
     try {

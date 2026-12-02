@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Nút dùng chung.
+// ============================================================================
 import React from 'react';
 
 export const Button = ({ variant = 'primary', className = '', children, ...props }) => {

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Ví HaiPay & thanh toán (VNPay)
+// Trang VNPay trả về (nạp ví hoặc thanh toán đơn).
+// ============================================================================
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';

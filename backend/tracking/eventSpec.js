@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// Từ điển sự kiện product analytics (đọc analytics/event_spec.json) và lọc thuộc tính.
+// ============================================================================
 const mongoose = require('mongoose');
 const spec = require('../../analytics/event_spec.json');
 

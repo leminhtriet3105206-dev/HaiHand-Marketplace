@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Axios dùng chung: base URL, gắn token, xử lý lỗi.
+// ============================================================================
 import axios from 'axios';
 import { getAnalyticsIds, isTrackingAllowed } from '../analytics/tracker';
 

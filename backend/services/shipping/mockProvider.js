@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Vận chuyển & địa chỉ (GHN)
+// Nhà vận chuyển giả để demo khi chưa có GHN.
+// ============================================================================
 const crypto = require('crypto');
 const loc = require('./vnLocations');
 

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// Phân tích hành vi: hồ sơ sở thích, ma trận đồng xem, bảo trì hằng đêm, gộp danh tính.
+// ============================================================================
 const mongoose = require('mongoose');
 const UserEvent = require('../models/UserEvent');
 const UserInterestProfile = require('../models/UserInterestProfile');

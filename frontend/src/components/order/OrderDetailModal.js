@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Đặt hàng & đơn hàng
+// Hộp thoại chi tiết đơn hàng.
+// ============================================================================
 import React from 'react';
 import OrderTrackingTimeline from './OrderTrackingTimeline';
 

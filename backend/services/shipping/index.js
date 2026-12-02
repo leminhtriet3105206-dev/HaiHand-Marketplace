@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Vận chuyển & địa chỉ (GHN)
+// Chọn nhà vận chuyển (GHN hoặc mock) theo SHIPPING_PROVIDER.
+// ============================================================================
 /**
  * Shipping service facade.
  * Chooses provider by SHIPPING_PROVIDER env (`ghn` | `mock`). Falls back to mock

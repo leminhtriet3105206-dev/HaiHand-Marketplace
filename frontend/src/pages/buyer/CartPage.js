@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Giỏ hàng & yêu thích
+// Giỏ hàng.
+// ============================================================================
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { AppHeader } from '../../components/layout/AppHeader';

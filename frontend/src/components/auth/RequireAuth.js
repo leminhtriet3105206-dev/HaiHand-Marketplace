@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Xác thực & tài khoản
+// Bảo vệ route cần đăng nhập.
+// ============================================================================
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../common/Toast';

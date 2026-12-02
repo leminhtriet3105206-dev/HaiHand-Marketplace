@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Tin nhắn & chat hỗ trợ
+// Hook chat: tải hội thoại, gửi/nhận tin realtime.
+// ============================================================================
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';

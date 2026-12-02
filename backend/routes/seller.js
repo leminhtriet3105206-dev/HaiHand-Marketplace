@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Kênh người bán
+// API kênh người bán: đăng ký bán, duyệt người bán, dashboard, shop, sản phẩm, đơn hàng, giao GHN, trả lời nhanh, thống kê.
+// ============================================================================
 const express = require('express');
 const { protect, isSeller, isAdmin } = require('../middleware/auth');
 const User = require('../models/User');
@@ -33,6 +37,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
     }
   };
 
+  // ---------- Đăng ký và duyệt người bán ----------
   router.post('/api/users/apply-seller', protect, async (req, res) => {
     try {
       const user = await User.findById(req.user._id);
@@ -175,6 +180,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
     }
   });
 
+  // ---------- Dashboard và thông tin shop ----------
   router.get('/api/seller/dashboard', protect, isSeller, async (req, res) => {
     try {
       const sellerId = req.user._id;
@@ -274,6 +280,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
     }
   });
 
+  // ---------- Sản phẩm của shop ----------
   router.get('/api/seller/products', protect, isSeller, async (req, res) => {
     try {
       const products = await Post.find({
@@ -484,6 +491,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
     }
   });
 
+  // ---------- Đơn hàng và giao hàng GHN ----------
   router.get('/api/seller/orders', protect, isSeller, async (req, res) => {
     try {
       const orders = await Order.find({
@@ -677,6 +685,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
   const shippingController = require('../controllers/shippingController');
   router.post('/api/seller/orders/:orderId/ship', protect, isSeller, shippingController.createShipmentGHN);
 
+  // ---------- Thông tin người mua ----------
   /**
    * B3: GET /api/seller/buyers/:buyerId/summary
    * Trả thông tin tóm tắt người mua có quan hệ (hội thoại hoặc đơn hàng) với shop.
@@ -776,6 +785,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
     { title: 'Cảm ơn', content: 'Cảm ơn bạn đã quan tâm!' }
   ];
 
+  // ---------- Trả lời nhanh ----------
   router.get('/api/seller/quick-replies', protect, isSeller, async (req, res) => {
     try {
       const seller = await User.findById(req.user._id).select('shopInfo.quickReplies').lean();
@@ -871,6 +881,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
     }
   });
 
+  // ---------- Thống kê ----------
   // --- PHASE 6: SELLER PRODUCT ANALYTICS ---
   router.get('/api/seller/analytics', protect, isSeller, async (req, res) => {
     try {

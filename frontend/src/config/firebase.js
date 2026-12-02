@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Xác thực & tài khoản
+// Cấu hình Firebase (xác minh số điện thoại).
+// ============================================================================
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 

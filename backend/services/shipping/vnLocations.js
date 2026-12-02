@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Vận chuyển & địa chỉ (GHN)
+// Dữ liệu tỉnh/huyện/xã dùng cho nhà vận chuyển giả.
+// ============================================================================
 /**
  * Offline Vietnamese location dataset for the MOCK shipping provider.
  * Shape mirrors GHN master-data (ProvinceID / DistrictID / WardCode) so the

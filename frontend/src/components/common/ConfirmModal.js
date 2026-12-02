@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Hộp thoại xác nhận dùng chung.
+// ============================================================================
 import React, { createContext, useContext, useState, useCallback } from 'react';
 
 const ConfirmContext = createContext();

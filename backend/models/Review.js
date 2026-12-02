@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Đánh giá & báo cáo vi phạm
+// Model đánh giá người bán.
+// ============================================================================
 const mongoose = require('mongoose');
 
 // R3 (RESTRUCTURE): dời nguyên văn từ backend/app.js (trước đó là server.js), giữ tên model, schema và collection mặc định.

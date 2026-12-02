@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Xác thực & tài khoản
+// Trạng thái đăng nhập dùng chung (user, token, đăng nhập/đăng xuất).
+// ============================================================================
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import axiosClient from '../api/axiosClient';
 

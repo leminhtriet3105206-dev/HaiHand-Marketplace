@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Thông báo
+// Model thông báo.
+// ============================================================================
 const mongoose = require('mongoose');
 
 const notificationSchema = new mongoose.Schema({

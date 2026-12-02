@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// Model hồ sơ sở thích người dùng.
+// ============================================================================
 const mongoose = require('mongoose');
 
 const userInterestProfileSchema = new mongoose.Schema({

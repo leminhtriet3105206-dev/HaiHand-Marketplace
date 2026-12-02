@@ -106,6 +106,7 @@ Quy ước frontend: file mới có JSX dùng đuôi `.jsx` (file `.js` cũ gi�
 
 | Tài liệu | Nội dung |
 |---|---|
+| `docs/FEATURE_MAP.md` | Bản đồ cụm chức năng: file và API theo từng cụm |
 | `docs/RECOMMENDATIONS.md` | Kiến trúc gợi ý và phân tích hành vi, API gợi ý, quyền riêng tư, dữ liệu demo |
 | `docs/ANALYTICS.md`, `analytics/README.md` | Product analytics: từ điển sự kiện, pipeline Python |
 | `backend/scripts/README.md` | Danh sách script và cách chạy |

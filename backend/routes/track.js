@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// API ghi sự kiện (/api/track): sự kiện hành vi cho gợi ý (UserEvent) và product analytics (analytics_events); gộp danh tính.
+// ============================================================================
 const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
@@ -215,6 +219,7 @@ async function handleProductAnalyticsTrack(req, res) {
   }
 }
 
+// ---------- Ghi sự kiện ----------
 /**
  * POST /api/track
  * Hỗ trợ cả Product Analytics (events[].name) và Recommendation Engine legacy (type/events[].type)
@@ -366,6 +371,7 @@ router.post(
   }
 });
 
+// ---------- Gộp danh tính sau đăng nhập ----------
 /**
  * POST /api/track/merge
  * Merge anonymous events and profile into the authenticated user profile
@@ -391,6 +397,7 @@ router.post('/track/merge', requireVerifiedUser, async (req, res) => {
   }
 });
 
+// ---------- Trạng thái theo dõi ----------
 /**
  * GET /api/track/status
  * Health check endpoint for tracking service

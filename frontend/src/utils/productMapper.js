@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Sản phẩm / bài đăng & danh mục
+// Chuyển dữ liệu sản phẩm từ API sang dạng hiển thị.
+// ============================================================================
 /**
  * Shared Product Mapper for ProductCard component
  * HaiHand Marketplace

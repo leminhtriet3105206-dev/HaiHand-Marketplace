@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Làm sạch dữ liệu đầu vào (chống NoSQL injection, ReDoS).
+// ============================================================================
 /**
  * Middleware & helpers kiểm tra, làm sạch dữ liệu đầu vào (chống NoSQL injection & ReDoS).
  */

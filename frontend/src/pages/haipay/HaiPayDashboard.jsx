@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Ví HaiPay & thanh toán (VNPay)
+// Bảng điều khiển ví HaiPay.
+// ============================================================================
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useToast } from '../../components/common/Toast';

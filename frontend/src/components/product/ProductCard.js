@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Sản phẩm / bài đăng & danh mục
+// Thẻ sản phẩm.
+// ============================================================================
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ConditionBadge } from './ConditionBadge';

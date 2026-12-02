@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Người dùng, hồ sơ & theo dõi
+// API người dùng: tìm kiếm, đổi mật khẩu, hồ sơ, hồ sơ công khai, theo dõi, giao dịch ví, rút tiền, PIN ví.
+// ============================================================================
 // R5 (RESTRUCTURE): người dùng: tìm kiếm, đổi mật khẩu, hồ sơ, public-profile, theo dõi, giao dịch ví, rút tiền, PIN ví.
 // Dời nguyên khối từ backend/app.js (trước là server.js), không sửa logic.
 const express = require('express');
@@ -25,6 +29,7 @@ module.exports = function createUsersRouter({ sendAdminNotification, sendNotific
 
 
 
+  // ---------- Tìm kiếm người dùng ----------
   // A6: tìm người dùng cần đăng nhập, escape regex, giới hạn 20 kết quả, không trả email
   router.get('/api/users/search', protectStrict, async (req, res) => {
     try {
@@ -43,6 +48,7 @@ module.exports = function createUsersRouter({ sendAdminNotification, sendNotific
     } catch (error) { res.status(500).json({ message: 'Lỗi server khi tìm kiếm' }); }
   });
 
+  // ---------- Đổi mật khẩu ----------
   router.put('/api/users/change-password/:id', protectStrict, async (req, res) => { // C6
     try {
       const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
@@ -61,6 +67,7 @@ module.exports = function createUsersRouter({ sendAdminNotification, sendNotific
     } catch (err) { res.status(err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError' ? 401 : 500).json({ message: 'Không thể đổi mật khẩu. Vui lòng đăng nhập lại.' }); }
   });
 
+  // ---------- Hồ sơ ----------
   // A6: hồ sơ của chính mình, chỉ xác định người dùng từ JWT (bỏ ?id= / header userid)
   router.get('/api/users/profile', protectStrict, async (req, res) => {
     try {
@@ -131,6 +138,7 @@ module.exports = function createUsersRouter({ sendAdminNotification, sendNotific
     }
   });
 
+  // ---------- Theo dõi ----------
   router.get('/api/users/follow-status', optionalJwtAuth, async (req, res) => {
     try {
       // C1: người theo dõi lấy từ token (không tin followerId trên URL)
@@ -157,6 +165,7 @@ module.exports = function createUsersRouter({ sendAdminNotification, sendNotific
   // ------------------------------------------
 
 
+  // ---------- Ví: giao dịch, rút tiền, PIN ----------
   router.get('/api/users/:userId/transactions', protectUserOrWallet, async (req, res) => {
     try {
       if (String(req.user._id) !== String(req.params.userId) && req.user.role !== 'Admin') {
@@ -215,6 +224,7 @@ module.exports = function createUsersRouter({ sendAdminNotification, sendNotific
     }
   });
 
+  // ---------- Theo dõi ----------
   router.post('/api/users/follow', protectStrict, async (req, res) => {
     try {
       // C1: người theo dõi lấy từ token
@@ -265,6 +275,7 @@ module.exports = function createUsersRouter({ sendAdminNotification, sendNotific
     }
   });
 
+  // ---------- Hồ sơ ----------
   // A6: chính chủ / Admin -> hồ sơ đầy đủ (đã làm sạch); người khác -> hồ sơ công khai
   router.get('/api/users/:id', optionalUserOrWallet, async (req, res) => {
     try {

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Thông báo
+// API thông báo của người dùng và admin (/api/notifications).
+// ============================================================================
 // R5 (RESTRUCTURE): thông báo của người dùng và admin (/api/notifications/*).
 // Dời nguyên khối từ backend/app.js (trước là server.js), không sửa logic.
 const express = require('express');

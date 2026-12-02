@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Tin nhắn & chat hỗ trợ
+// Model tin nhắn.
+// ============================================================================
 const mongoose = require('mongoose');
 
 const messageSchema = new mongoose.Schema(

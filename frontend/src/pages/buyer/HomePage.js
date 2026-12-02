@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Sản phẩm / bài đăng & danh mục
+// Trang chủ: banner, danh mục, sản phẩm, gợi ý.
+// ============================================================================
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';

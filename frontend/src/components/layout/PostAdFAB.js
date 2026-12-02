@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Sản phẩm / bài đăng & danh mục
+// Nút nổi "Đăng tin".
+// ============================================================================
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../common/Toast';

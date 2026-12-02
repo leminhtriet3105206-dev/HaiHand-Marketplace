@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Người dùng, hồ sơ & theo dõi
+// Hồ sơ cá nhân: thông tin, đơn mua, ví, đổi mật khẩu.
+// ============================================================================
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';

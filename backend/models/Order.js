@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Đặt hàng & đơn hàng
+// Model đơn hàng (trạng thái, phí, escrow, vận đơn).
+// ============================================================================
 const mongoose = require('mongoose');
 const { AddressSnapshotSchema } = require('./schemas/Address');
 

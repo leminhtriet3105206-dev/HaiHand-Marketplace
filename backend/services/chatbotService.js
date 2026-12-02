@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Trợ lý AI: chatbot & tìm kiếm bằng ảnh
+// Lõi trợ lý AI: gọi LM Studio, embedding, tìm kiếm vector văn bản và ảnh.
+// ============================================================================
 const { ChatOpenAI, OpenAIEmbeddings } = require('@langchain/openai');
 const { HumanMessage, SystemMessage, AIMessage } = require('@langchain/core/messages');
 const { Post } = require('../models/Product');

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Đánh giá & báo cáo vi phạm
+// API báo cáo bài đăng vi phạm (POST /api/reports).
+// ============================================================================
 // R5 (RESTRUCTURE): báo cáo bài đăng (POST /api/reports).
 // Dời nguyên khối từ backend/app.js (trước là server.js), không sửa logic.
 const express = require('express');

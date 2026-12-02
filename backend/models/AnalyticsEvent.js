@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// Model sự kiện product analytics (analytics_events).
+// ============================================================================
 const mongoose = require('mongoose');
 
 const retentionDays = Math.max(1, Number(process.env.ANALYTICS_RETENTION_DAYS) || 180);

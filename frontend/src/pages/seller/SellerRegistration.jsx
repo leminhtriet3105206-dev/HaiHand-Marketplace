@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Kênh người bán
+// Đăng ký trở thành người bán.
+// ============================================================================
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axiosClient, { persistUser } from '../../api/axiosClient';

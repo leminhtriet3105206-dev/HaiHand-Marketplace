@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Tin nhắn & chat hỗ trợ
+// API chat hỗ trợ khách hàng với admin (/api/support).
+// ============================================================================
 // R5 (RESTRUCTURE): chat hỗ trợ khách hàng với admin (/api/support/*).
 // Dời nguyên khối từ backend/app.js (trước là server.js), không sửa logic.
 const express = require('express');

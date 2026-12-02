@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Sản phẩm / bài đăng & danh mục
+// Model sản phẩm/bài đăng (Product và Post dùng chung collection).
+// ============================================================================
 const mongoose = require('mongoose');
 
 const productSchema = new mongoose.Schema({

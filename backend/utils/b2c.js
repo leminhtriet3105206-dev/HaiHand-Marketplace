@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Hằng số và hàm dùng chung: trạng thái sản phẩm, chủ sở hữu, ẩn trường nhạy cảm của user, ký JWT.
+// ============================================================================
 const jwt = require('jsonwebtoken');
 
 const { getJwtSecret } = require('./config');

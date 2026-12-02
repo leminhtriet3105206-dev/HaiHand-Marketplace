@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Xác thực & tài khoản
+// Khởi tạo Firebase Admin (xác minh số điện thoại cho HaiPay).
+// ============================================================================
 /**
  * A4: xác minh Firebase ID token phía server.
  *

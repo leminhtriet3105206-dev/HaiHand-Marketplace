@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Thông báo
+// Gửi thông báo cho người dùng và admin qua DB + Socket.IO.
+// ============================================================================
 const mongoose = require('mongoose');
 const Notification = require('../models/Notification');
 

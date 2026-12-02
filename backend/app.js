@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Tạo app Express: middleware bảo mật, giới hạn tần suất, upload, session/CSRF, Socket.IO và mount toàn bộ router theo đúng thứ tự.
+// ============================================================================
 // R0 (RESTRUCTURE): tạo app Express, middleware, Socket.IO và mount route.
 // Kết nối MongoDB và listen nằm ở server.js. Nạp file này không mở kết nối DB, không listen.
 require('dotenv').config();
@@ -180,16 +184,24 @@ const { issueCsrfCookie, requireCsrf } = require('./middleware/csrf');
 app.use(issueCsrfCookie({ secure: isCookieSecure }));
 app.use(requireCsrf({ exempt: ['/login', '/register', '/api/admin/login'] }));
 
+// ---------- Kênh người bán ----------
 app.use(createSellerRouter({ upload, sendNotification, sendAdminNotification, io }));
 const webhookRouter = require('./routes/webhook');
+// ---------- Vận chuyển: webhook GHN ----------
 // C8: POST /api/seller/orders/:orderId/ship đã có trong routes/seller.js (protect + isSeller, mount phía trên) -> bỏ bản trùng
 app.use('/api/webhook', webhookRouter);
+// ---------- Ví HaiPay ----------
 app.use('/api/haipay', haipayRouter);
+// ---------- Vận chuyển ----------
 app.use('/api/shipping', shippingRouter);
+// ---------- Sổ địa chỉ ----------
 app.use('/api/users/me/addresses', addressRouter);
 app.use('/api/addresses', addressRouter);
+// ---------- Theo dõi hành vi ----------
 app.use('/api', trackRouter);
+// ---------- Gợi ý sản phẩm ----------
 app.use('/api', recommendationsRouter);
+// ---------- Đặt hàng ----------
 app.post('/api/checkout', protect, processCheckout);
 
 // Schedule nightly maintenance for behavioral engine (runs once every 24h)
@@ -197,6 +209,7 @@ setInterval(() => {
   runNightlyMaintenance().catch((err) => console.warn('Nightly maintenance schedule error:', err.message));
 }, 24 * 60 * 60 * 1000).unref();
 
+// ---------- Quản trị: trang admin EJS ----------
 app.use(
   createAdminPortalRouter({
     User,
@@ -222,24 +235,38 @@ app.use(
   })
 );
 
+// ---------- Quản trị: API JSON ----------
 app.use(createAdminApiRouter({ sendNotification }));
 
+// ---------- Sản phẩm / bài đăng ----------
 app.use(createPostsRouter({ sendAdminNotification, upload }));
+// ---------- Người dùng ----------
 app.use(createUsersRouter({ sendAdminNotification, sendNotification, upload }));
+// ---------- Xác thực ----------
 app.use(createAuthRouter());
+// ---------- Thanh toán ----------
 app.use(createPaymentsRouter());
+// ---------- Đơn hàng ----------
 app.use(createOrdersRouter());
+// ---------- Đánh giá ----------
 app.use(createReviewsRouter());
+// ---------- Thông báo ----------
 app.use(createNotificationsRouter());
 
+// ---------- Báo cáo vi phạm ----------
 app.use(createReportsRouter({ sendAdminNotification }));
 
+// ---------- Yêu thích ----------
 app.use(createFavoritesRouter());
+// ---------- Giỏ hàng ----------
 app.use(createCartRouter());
 
+// ---------- Tin nhắn ----------
 // Mount /api/messages router (A3: bắt buộc JWT protectStrict, xóa clear-all)
 app.use('/api/messages', createMessagesRouter({ io, sendNotification }));
 
+// ---------- Chat hỗ trợ ----------
 app.use(createSupportRouter());
+// ---------- Trợ lý AI ----------
 app.use(createChatbotRouter());
 module.exports = { app, server, io };

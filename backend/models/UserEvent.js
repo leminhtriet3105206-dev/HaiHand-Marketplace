@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// Model sự kiện hành vi (gợi ý), tự xóa sau 90 ngày.
+// ============================================================================
 const mongoose = require('mongoose');
 const { ALLOWED_EVENT_TYPES, EVENT_TTL_DAYS } = require('../config/behaviorConfig');
 

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Người dùng, hồ sơ & theo dõi
+// Danh sách đang theo dõi.
+// ============================================================================
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';

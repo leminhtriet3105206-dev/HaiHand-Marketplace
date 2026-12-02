@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// Model ma trận đồng xem sản phẩm.
+// ============================================================================
 const mongoose = require('mongoose');
 
 const productCoViewSchema = new mongoose.Schema({

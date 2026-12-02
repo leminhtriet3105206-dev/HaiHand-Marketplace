@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Sản phẩm / bài đăng & danh mục
+// Đăng tin mới.
+// ============================================================================
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import axiosClient from '../../api/axiosClient';

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Người dùng, hồ sơ & theo dõi
+// Model quan hệ theo dõi giữa người dùng.
+// ============================================================================
 const mongoose = require('mongoose');
 
 // R3 (RESTRUCTURE): dời nguyên văn từ backend/app.js (trước đó là server.js), giữ tên model, schema và collection mặc định.

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Kênh người bán
+// Bố cục kênh người bán.
+// ============================================================================
 import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { NavLink, Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';

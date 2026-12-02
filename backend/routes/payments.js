@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Ví HaiPay & thanh toán (VNPay)
+// API thanh toán: nạp ví HaiPay qua VNPay, tạo URL VNPay, xác minh kết quả và IPN.
+// ============================================================================
 // R5 (RESTRUCTURE): thanh toán: VNPay (tạo URL, verify, IPN), nạp ví và verify HaiPay.
 // Dời nguyên khối từ backend/app.js (trước là server.js), không sửa logic.
 const express = require('express');
@@ -48,6 +52,7 @@ module.exports = function createPaymentsRouter() {
     return buildSignedVnpayPaymentUrl({ orderId, amount, ipAddr, orderInfo, returnUrl });
   }
 
+  // ---------- Nạp ví HaiPay ----------
   router.post('/api/haipay/deposit', async (req, res) => {
     try {
       const { amount, userId } = req.body;
@@ -124,6 +129,7 @@ module.exports = function createPaymentsRouter() {
     } catch (error) { res.status(500).json({ error: 'Lỗi xử lý ví!' }); }
   });
 
+  // ---------- Thanh toán VNPay ----------
   router.post('/api/vnpay/create_payment_url', async (req, res) => {
     try {
       const { amount, orderId } = req.body;

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Đặt hàng & đơn hàng
+// Thanh toán: địa chỉ, phí ship, phương thức (COD, VNPay, HaiPay), đặt hàng.
+// ============================================================================
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';

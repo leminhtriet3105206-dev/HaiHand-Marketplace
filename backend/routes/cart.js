@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Giỏ hàng & yêu thích
+// API giỏ hàng của người mua (/api/users/cart).
+// ============================================================================
 // R5 (RESTRUCTURE): giỏ hàng (/api/users/cart).
 // Dời nguyên khối từ backend/app.js (trước là server.js), không sửa logic.
 const express = require('express');

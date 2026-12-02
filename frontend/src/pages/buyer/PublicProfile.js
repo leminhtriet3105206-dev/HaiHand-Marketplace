@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Người dùng, hồ sơ & theo dõi
+// Hồ sơ công khai của người bán/người dùng.
+// ============================================================================
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Khai báo toàn bộ route của web, provider (Auth, Socket) và widget dùng chung.
+// ============================================================================
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ToastProvider } from './components/common/Toast';
@@ -67,13 +71,17 @@ function App() {
               <div className="App">
               <Routes>
                 {/* Public routes */}
+                {/* Cụm chức năng: Trang chủ */}
                 <Route path="/" element={<HomePage />} />
+                {/* Cụm chức năng: Xác thực */}
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
+                {/* Cụm chức năng: Sản phẩm, tìm kiếm bằng ảnh, hồ sơ công khai */}
                 <Route path="/post/:id" element={<ProductDetailPage />} />
                 <Route path="/products" element={<ProductListPage />} />
                 <Route path="/image-search" element={<ImageSearchPage />} />
                 <Route path="/public-profile/:userId" element={<PublicProfile />} />
+                {/* Cụm chức năng: Trang thông tin & chính sách */}
                 <Route path="/terms" element={<TermsPage />} />
                 <Route path="/privacy" element={<PrivacyPage />} />
                 <Route path="/help-center" element={<HelpCenterPage />} />
@@ -85,13 +93,16 @@ function App() {
                 <Route path="/community-standards" element={<CommunityStandardsPage />} />
                 <Route path="/environmental-impact" element={<EnvironmentalImpactPage />} />
                 <Route path="/fee-structure" element={<FeeStructurePage />} />
+                {/* Cụm chức năng: Đăng ký người bán */}
                 <Route path="/register-seller" element={<SellerRegistration />} />
                 <Route path="/seller-register" element={<SellerRegistration />} />
+                {/* Cụm chức năng: Kết quả thanh toán VNPay / HaiPay */}
                 <Route path="/haipay/return" element={<HaiPayReturn />} />
                 <Route path="/payment-result" element={<HaiPayReturn />} />
                 <Route path="/haipay-result" element={<HaiPayReturn />} />
 
                 {/* Protected routes - require login */}
+                {/* Cụm chức năng: Đăng tin, hồ sơ, tin nhắn, yêu thích, giỏ hàng, thanh toán, theo dõi (cần đăng nhập) */}
                 <Route path="/create-post" element={<RequireAuth><CreatePostPage /></RequireAuth>} />
                 <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
                 <Route path="/chat" element={<RequireAuth><ChatPage /></RequireAuth>} />

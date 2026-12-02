@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Ví HaiPay & thanh toán (VNPay)
+// Nghiệp vụ rút tiền ví HaiPay (nguyên tử, idempotent).
+// ============================================================================
 /**
  * A2 – Nghiệp vụ rút tiền ví HaiPay, nguyên tử và idempotent.
  *

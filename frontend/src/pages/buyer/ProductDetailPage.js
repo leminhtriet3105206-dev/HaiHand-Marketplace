@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Sản phẩm / bài đăng & danh mục
+// Chi tiết sản phẩm: mua, giỏ hàng, yêu thích, chat, báo cáo, gợi ý.
+// ============================================================================
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import axios from 'axios';

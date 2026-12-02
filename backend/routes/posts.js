@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Sản phẩm / bài đăng & danh mục
+// API bài đăng/sản phẩm: danh sách, chi tiết, tạo, sửa, xóa; banner trang chủ; danh mục.
+// ============================================================================
 // R5 (RESTRUCTURE): bài đăng/sản phẩm (danh sách, chi tiết, tạo, sửa, xóa), banner và danh mục.
 // Dời nguyên khối từ backend/app.js (trước là server.js), không sửa logic.
 const express = require('express');
@@ -131,6 +135,7 @@ module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
     }
   }
 
+  // ---------- Bài đăng / sản phẩm ----------
   // A5: chỉ chủ sản phẩm hoặc Admin được xóa; luôn xóa mềm (giữ lịch sử đơn hàng)
   router.delete('/api/posts/:id', protectStrict, async (req, res) => {
     try {
@@ -157,11 +162,13 @@ module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
     }
   });
 
+  // ---------- Banner trang chủ ----------
   /** Lấy danh sách Banner Hero đang hoạt động cho trang chủ (fallback mặc định) */
   router.get('/api/banners', async (req, res) => {
     return res.status(200).json(DEFAULT_HERO_BANNERS);
   });
 
+  // ---------- Bài đăng / sản phẩm ----------
   /** Lấy danh sách sản phẩm công khai (lọc theo CATALOG_VISIBLE, tìm kiếm, giá, khu vực, sắp xếp, phân trang) */
   router.get('/api/posts', async (req, res) => {
     try {
@@ -447,6 +454,7 @@ module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
     } catch (error) { res.status(500).json({ message: 'Lỗi server khi lấy tin cá nhân' }); }
   });
 
+  // ---------- Danh mục ----------
   router.get('/api/categories', async (req, res) => {
     try {
       const categories = await Category.find().lean();

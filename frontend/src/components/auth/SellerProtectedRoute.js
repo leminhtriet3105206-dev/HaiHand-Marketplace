@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Kênh người bán
+// Bảo vệ route chỉ dành cho người bán.
+// ============================================================================
 import React, { useEffect, useState } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';

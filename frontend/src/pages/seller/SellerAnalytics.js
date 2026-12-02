@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Kênh người bán
+// Thống kê hiệu quả sản phẩm của shop.
+// ============================================================================
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';

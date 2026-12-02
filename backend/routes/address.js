@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Vận chuyển & địa chỉ (GHN)
+// API sổ địa chỉ của người dùng (/api/users/me/addresses và /api/addresses).
+// ============================================================================
 const express = require('express');
 const mongoose = require('mongoose');
 const { protect } = require('../middleware/auth');

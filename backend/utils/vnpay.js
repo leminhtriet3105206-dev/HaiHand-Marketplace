@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Ví HaiPay & thanh toán (VNPay)
+// Ký và kiểm tra chữ ký VNPay.
+// ============================================================================
 const crypto = require('crypto');
 const querystring = require('qs');
 

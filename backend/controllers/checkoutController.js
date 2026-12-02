@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Đặt hàng & đơn hàng
+// Xử lý đặt hàng (POST /api/checkout): kiểm tra giỏ, giữ tồn kho, tạo đơn, phiên thanh toán VNPay/HaiPay/COD.
+// ============================================================================
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const Order = require('../models/Order');

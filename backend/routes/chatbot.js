@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Trợ lý AI: chatbot & tìm kiếm bằng ảnh
+// API trợ lý AI: hỏi đáp tìm sản phẩm và tìm kiếm bằng ảnh.
+// ============================================================================
 // R5 (RESTRUCTURE): chatbot AI và tìm kiếm bằng hình ảnh.
 // Dời nguyên khối từ backend/app.js (trước là server.js), không sửa logic.
 const express = require('express');
@@ -9,6 +13,7 @@ const { processChatbot, processImageSearch } = require('../services/chatbotServi
 module.exports = function createChatbotRouter() {
   const router = express.Router();
 
+  // ---------- Chatbot hỏi đáp ----------
   router.post('/api/chatbot/ask', optionalJwtAuth, async (req, res) => {
     try {
       // C5: user lấy từ token (không tin userId trong body)
@@ -47,6 +52,7 @@ module.exports = function createChatbotRouter() {
     }
   });
 
+  // ---------- Tìm kiếm bằng ảnh ----------
   router.post('/api/image-search/search', async (req, res) => {
     try {
       const { image, message } = req.body;

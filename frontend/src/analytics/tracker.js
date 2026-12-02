@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// Tracker product analytics (cần đồng ý), gửi events[].name tới /api/track.
+// ============================================================================
 const CONSENT_KEY = 'hh_analytics_consent';
 const ANON_ID_KEY = 'hh_aid';
 const SESSION_ID_KEY = 'hh_sid';

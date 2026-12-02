@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Tin nhắn & chat hỗ trợ
+// API tin nhắn người mua - người bán (/api/messages): hội thoại, gửi, chuyển tiếp, chặn, đánh dấu đã đọc.
+// ============================================================================
 const express = require('express');
 const mongoose = require('mongoose');
 const rateLimit = require('express-rate-limit');
@@ -492,6 +496,7 @@ module.exports = function createMessagesRouter({ io, upload, sendNotification } 
 
   // --- CÁC ROUTE CHÍNH (JWT BẮT BUỘC) ---
 
+  // ---------- Hội thoại và gửi tin ----------
   router.get('/conversations', protectStrict, handleListConversations);
   router.get('/unread-count', protectStrict, handleUnreadCount);
   router.get('/thread/:otherId', protectStrict, (req, res) => handleGetThread(req, res, req.params.otherId));
@@ -520,6 +525,7 @@ module.exports = function createMessagesRouter({ io, upload, sendNotification } 
     (req, res) => handleSendMessage(req, res)
   );
 
+  // ---------- Chuyển tiếp tin nhắn ----------
   // C4: chuyển tiếp tin nhắn – người chuyển phải là thành viên hội thoại gốc; tin mới đi qua
   // cùng luồng kiểm tra như gửi thường (chặn, luật người bán, gắn sản phẩm/đơn).
   router.post('/:id/forward', protectStrict, messageRateLimiter, async (req, res) => {
@@ -730,6 +736,7 @@ module.exports = function createMessagesRouter({ io, upload, sendNotification } 
       }
   }
 
+  // ---------- Chặn người dùng ----------
   // B6: Chặn / bỏ chặn người dùng nhắn tin
   router.post('/block/:userId', protectStrict, async (req, res) => {
     try {
@@ -762,6 +769,7 @@ module.exports = function createMessagesRouter({ io, upload, sendNotification } 
 
   // --- ALIAS TƯƠNG THÍCH NGƯỢC (DEPRECATED - BỎ QUA USERID TRÊN URL/BODY, CHỈ DÙNG JWT) ---
 
+  // ---------- Endpoint cũ (giữ để tương thích) ----------
   // DEPRECATED: Dùng GET /api/messages/conversations thay thế
   router.get('/conversations/:userId', protectStrict, handleListConversations);
 

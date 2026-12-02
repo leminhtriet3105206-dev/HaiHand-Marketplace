@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Giỏ hàng & yêu thích
+// API danh sách yêu thích (/api/users/favorites).
+// ============================================================================
 // R5 (RESTRUCTURE): danh sách yêu thích (/api/users/favorites).
 // Dời nguyên khối từ backend/app.js (trước là server.js), không sửa logic.
 const express = require('express');

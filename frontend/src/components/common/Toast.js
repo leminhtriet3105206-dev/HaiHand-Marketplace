@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Thông báo nổi (toast) dùng chung.
+// ============================================================================
 import React, { useState, useEffect, useCallback, useMemo, createContext, useContext } from 'react';
 
 // --- Toast Context ---

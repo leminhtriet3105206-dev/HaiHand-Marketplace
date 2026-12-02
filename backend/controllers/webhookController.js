@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Vận chuyển & địa chỉ (GHN)
+// Xử lý webhook GHN: kiểm token, cập nhật trạng thái đơn.
+// ============================================================================
 const crypto = require('crypto');
 const Order = require('../models/Order');
 const { canonicalStatus } = require('../utils/b2c');

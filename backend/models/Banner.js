@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Sản phẩm / bài đăng & danh mục
+// Model banner trang chủ.
+// ============================================================================
 const mongoose = require('mongoose');
 
 const bannerSchema = new mongoose.Schema({

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Chống CSRF cho trang admin dùng session (cookie XSRF_TOKEN).
+// ============================================================================
 /**
  * C2 – Chống CSRF cho trang quản trị dùng session cookie (double-submit cookie).
  *

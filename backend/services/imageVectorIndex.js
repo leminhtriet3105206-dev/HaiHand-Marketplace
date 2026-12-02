@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Trợ lý AI: chatbot & tìm kiếm bằng ảnh
+// Chỉ mục vector ảnh trên MongoDB Atlas: định nghĩa và truy vấn.
+// ============================================================================
 const IMAGE_VECTOR_INDEX = process.env.IMAGE_ENN_INDEX_NAME || process.env.IMAGE_VECTOR_INDEX_NAME || 'product_image_vector_index';
 const IMAGE_DIMENSIONS = 768;
 const IMAGE_VECTOR_PATHS = Array.from({ length: 5 }, (_, i) => `imageVector${i}`);

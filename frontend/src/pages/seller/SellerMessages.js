@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Kênh người bán
+// Tin nhắn với khách của shop.
+// ============================================================================
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';

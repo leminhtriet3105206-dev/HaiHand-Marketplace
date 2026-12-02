@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Vận chuyển & địa chỉ (GHN)
+// Dòng thời gian trạng thái giao hàng.
+// ============================================================================
 import React, { useMemo } from 'react';
 import { Truck, CheckCircle, Clock } from 'lucide-react';
 

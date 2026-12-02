@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Vận chuyển & địa chỉ (GHN)
+// Gọi API Giao Hàng Nhanh.
+// ============================================================================
 /**
  * GHN (Giao Hàng Nhanh) provider.
  * Docs: https://api.ghn.vn/home/docs/detail

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// Tracker hành vi cho gợi ý (UserEvent), danh sách "vừa xem", tắt theo dõi.
+// ============================================================================
 // R6 (RESTRUCTURE): tracker cũ (trước là src/utils/tracker.js), giữ lại theo quyết định ở R6.
 // Vai trò: gửi sự kiện hành vi (product_view, product_dwell, recommendation_*, chat_product_click)
 // vào POST /api/track dạng legacy (type) -> collection UserEvent, là đầu vào của gợi ý sản phẩm

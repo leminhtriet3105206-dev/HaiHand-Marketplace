@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Người dùng, hồ sơ & theo dõi
+// Model người dùng (người mua, người bán, admin), ví và cài đặt cá nhân.
+// ============================================================================
 const mongoose = require('mongoose');
 const { AddressBookSchema, AddressSnapshotSchema } = require('./schemas/Address');
 

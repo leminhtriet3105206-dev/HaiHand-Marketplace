@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Ví HaiPay & thanh toán (VNPay)
+// Bảo vệ trang HaiPay cần đăng nhập ví.
+// ============================================================================
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 

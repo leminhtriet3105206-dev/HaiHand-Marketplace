@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Ví HaiPay & thanh toán (VNPay)
+// API ví HaiPay (/api/haipay): OTP, đăng ký, đăng nhập, xác minh Firebase, trạng thái, thông tin ví.
+// ============================================================================
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -41,6 +45,7 @@ const requireWalletAuth = async (req, res, next) => {
   }
 };
 
+// ---------- Tài khoản ví: OTP, đăng ký, đăng nhập ----------
 /**
  * POST /api/haipay/send-otp
  * Generates and dispatches OTP
@@ -384,6 +389,7 @@ router.post('/verify-firebase', async (req, res) => {
   }
 });
 
+// ---------- Thông tin ví ----------
 /**
  * B10: GET /api/haipay/status
  * Trạng thái ví cho trang thanh toán (đăng nhập tài khoản HaiHand, không dùng token ví).

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Sản phẩm / bài đăng & danh mục
+// Nhãn tình trạng sản phẩm.
+// ============================================================================
 import React from 'react';
 
 export const ConditionBadge = ({ condition, className = '' }) => {

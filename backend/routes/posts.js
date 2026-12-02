@@ -356,7 +356,7 @@ module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
       updateData.status = nextState.status;
       updateData.sellerHidden = nextState.sellerHidden;
       const updatedPost = await Post.findByIdAndUpdate(req.product._id, { $set: updateData }, { new: true });
-      if (updatedPost) await refreshProductSearch(updatedPost, Boolean(req.files?.length));
+      if (updatedPost) refreshProductSearch(updatedPost, Boolean(req.files?.length)).catch((e) => console.warn('refreshProductSearch:', e.message)); // Tạo vector tìm kiếm chạy nền: không bắt người bán chờ khi LM Studio chậm/tắt
       res.status(200).json(updatedPost);
     } catch (error) { res.status(500).json({ message: "Lỗi Server khi cập nhật sản phẩm" }); }
   });
@@ -422,7 +422,7 @@ module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
 
       await newPost.save();
 
-      await refreshProductSearch(newPost);
+      refreshProductSearch(newPost).catch((e) => console.warn('refreshProductSearch:', e.message)); // Tạo vector tìm kiếm chạy nền: không bắt người bán chờ khi LM Studio chậm/tắt
 
       // Trigger 1: When a user creates a new Product/Post (and auto-approve is false), automatically create a notification for Admins
       if (!isAutoApprove && initialStatus === 'pending') {

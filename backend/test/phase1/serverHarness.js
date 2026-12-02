@@ -5,8 +5,9 @@ process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-phase1';
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-session-secret-phase1';
 process.env.VNP_HASHSECRET = process.env.VNP_HASHSECRET || 'test-vnp-hash-secret';
-delete process.env.MONGO_URI;
-delete process.env.MONGODB_URI;
+// Đặt chuỗi rỗng thay vì delete: dotenv (app.js) không ghi đè biến đã tồn tại, nên sẽ không nạp lại URI Atlas từ .env
+process.env.MONGO_URI = '';
+process.env.MONGODB_URI = '';
 
 const mongoose = require('mongoose');
 mongoose.set('bufferCommands', false);

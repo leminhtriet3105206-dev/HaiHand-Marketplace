@@ -347,7 +347,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       });
       await product.save();
 
-      await refreshProductSearch(product);
+      refreshProductSearch(product).catch((e) => console.warn('refreshProductSearch:', e.message)); // Tạo vector tìm kiếm chạy nền: không bắt người bán chờ khi LM Studio chậm/tắt
 
       trackServerEvent('product_created', {
         userId: req.user._id,
@@ -439,7 +439,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       product.status = next.status;
       product.sellerHidden = next.sellerHidden;
       await product.save();
-      await refreshProductSearch(product, Boolean(req.files?.length));
+      refreshProductSearch(product, Boolean(req.files?.length)).catch((e) => console.warn('refreshProductSearch:', e.message)); // Tạo vector tìm kiếm chạy nền: không bắt người bán chờ khi LM Studio chậm/tắt
       if (next.status === 'pending' && !wasPending && typeof sendAdminNotification === 'function') {
         try { await sendAdminNotification('Tin đăng cần duyệt lại', 'Một sản phẩm đã duyệt vừa được người bán sửa nội dung.', '/posts', 'PRODUCT'); } catch (e) { /* bỏ qua */ }
       }

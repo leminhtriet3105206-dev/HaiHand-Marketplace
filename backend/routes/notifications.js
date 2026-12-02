@@ -171,7 +171,8 @@ module.exports = function createNotificationsRouter() {
       }
 
       const userObjectId = mongoose.Types.ObjectId.isValid(userId) ? new mongoose.Types.ObjectId(userId) : userId;
-      const { role, type } = req.body;
+      // Express 5: req.body là undefined khi request không có body
+      const { role, type } = req.body || {};
 
       const filter = {
         $or: [
@@ -211,7 +212,7 @@ module.exports = function createNotificationsRouter() {
     try {
       const userId = String(req.user._id);
 
-      const type = req.body.type || req.query.type;
+      const type = (req.body && req.body.type) || req.query.type;
       if (!userId || !type) {
         return res.status(400).json({ error: "Thiếu userId hoặc type" });
       }

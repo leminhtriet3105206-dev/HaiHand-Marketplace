@@ -75,8 +75,9 @@ const HaiPayDashboard = () => {
     setLoading(true);
     try {
       const { data } = await axios.post(`${API_URL}/api/haipay/deposit`, {
-        amount,
-        userId: user._id
+        amount
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
       });
 
       if (data.paymentUrl) {

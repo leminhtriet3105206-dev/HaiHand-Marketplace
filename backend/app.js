@@ -269,4 +269,23 @@ app.use('/api/messages', createMessagesRouter({ io, sendNotification }));
 app.use(createSupportRouter());
 // ---------- Trợ lý AI ----------
 app.use(createChatbotRouter());
+
+// ---------- Kiểm tra sức khỏe & 404 cho API ----------
+// Dùng cho giám sát/Docker healthcheck: trạng thái tiến trình và kết nối MongoDB (không lộ thông tin nhạy cảm).
+const DB_STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+app.get(['/health', '/api/health'], (req, res) => {
+  const mongoose = require('mongoose');
+  const dbState = DB_STATES[mongoose.connection.readyState] || 'unknown';
+  res.status(dbState === 'connected' ? 200 : 503).json({
+    status: dbState === 'connected' ? 'ok' : 'degraded',
+    db: dbState,
+    uptime: Math.round(process.uptime())
+  });
+});
+
+// Route /api không tồn tại -> JSON 404 (thay cho trang HTML mặc định của Express)
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, message: 'Không tìm thấy API', path: req.originalUrl });
+});
+
 module.exports = { app, server, io };

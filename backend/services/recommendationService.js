@@ -461,7 +461,7 @@ async function getForYou({ userId = null, anonymousId = null, limit = 15 }) {
       })),
       {
         currentUserId: userId,
-        excludeIds,
+        excludeIds: excludedIds,
         maxPerSeller: RECOMMENDATION.MAX_PER_SELLER
       }
     ).slice(0, limit);

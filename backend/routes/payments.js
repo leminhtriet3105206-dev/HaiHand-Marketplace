@@ -17,6 +17,10 @@ const PaymentSession = require('../models/PaymentSession');
 const { settlePaymentSession } = require('../controllers/checkoutController');
 const { buildVnpayPaymentUrl: buildSignedVnpayPaymentUrl, formatVnpayDate, verifyVnpayChecksumStrict } = require('../utils/vnpay');
 const { trackServerEvent } = require('../tracking/track');
+const { protectUserOrWallet } = require('../middleware/auth');
+
+const MIN_DEPOSIT = 10000;
+const MAX_DEPOSIT = 1000000000;
 
 module.exports = function createPaymentsRouter() {
   const router = express.Router();
@@ -53,9 +57,14 @@ module.exports = function createPaymentsRouter() {
   }
 
   // ---------- Nạp ví HaiPay ----------
-  router.post('/api/haipay/deposit', async (req, res) => {
+  // Bắt buộc đăng nhập (token HaiHand hoặc token Ví); người nạp lấy từ token, không tin userId trong body
+  router.post('/api/haipay/deposit', protectUserOrWallet, async (req, res) => {
     try {
-      const { amount, userId } = req.body;
+      const userId = String(req.user._id);
+      const amount = Number(req.body && req.body.amount);
+      if (!Number.isInteger(amount) || amount < MIN_DEPOSIT || amount > MAX_DEPOSIT) {
+        return res.status(400).json({ message: `Số tiền nạp phải là số nguyên từ ${MIN_DEPOSIT.toLocaleString('vi-VN')} đ đến ${MAX_DEPOSIT.toLocaleString('vi-VN')} đ` });
+      }
       let date = new Date();
       let createDate = formatVnpayDate(date);
       let txnRef = `NAP_${userId}_${createDate}`;

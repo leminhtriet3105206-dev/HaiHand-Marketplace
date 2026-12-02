@@ -36,7 +36,8 @@ const connectDB = async () => {
     return false;
   }
 };
-connectDB();
+// Không tự kết nối DB khi chạy test (jest dùng model giả lập), tránh chạm vào DB thật
+if (process.env.NODE_ENV !== 'test') connectDB();
 
 const PORT = process.env.PORT || 4000;
 if (require.main === module) {

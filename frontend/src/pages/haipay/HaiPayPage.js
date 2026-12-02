@@ -60,8 +60,9 @@ const HaiPayPage = () => {
     try {
         
         const { data } = await axios.post(`${API_URL}/api/haipay/deposit`, {
-            amount: amount,
-            userId: user._id
+            amount: amount
+        }, {
+            headers: { Authorization: `Bearer ${localStorage.getItem('haipay_token') || user?.token}` }
         });
 
         if (data.paymentUrl) {

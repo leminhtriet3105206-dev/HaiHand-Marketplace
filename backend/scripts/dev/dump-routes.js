@@ -23,8 +23,9 @@ const appArgIdx = args.indexOf('--app');
 const appFile = path.resolve(BACKEND, appArgIdx >= 0 ? args[appArgIdx + 1] : './app.js');
 
 // Không mở kết nối DB: bỏ URI, tắt buffer để truy vấn lỡ chạy lúc nạp sẽ lỗi ngay thay vì treo.
-delete process.env.MONGO_URI;
-delete process.env.MONGODB_URI;
+// Đặt chuỗi rỗng thay vì delete: dotenv (app.js) không ghi đè biến đã tồn tại, nên sẽ không nạp lại URI Atlas từ .env
+process.env.MONGO_URI = '';
+process.env.MONGODB_URI = '';
 process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 process.env.DUMP_ROUTES = '1';
 

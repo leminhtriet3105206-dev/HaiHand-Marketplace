@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// API gợi ý (/api/recommendations): vừa xem, dành cho bạn, tương tự, người khác cũng xem, liên quan.
+// ============================================================================
 const express = require('express');
 const router = express.Router();
 const { resolveUserIdentity } = require('../middleware/trackAuth');

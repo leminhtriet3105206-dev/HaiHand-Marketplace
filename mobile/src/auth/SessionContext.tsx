@@ -13,6 +13,7 @@ type SessionValue = {
   register: (name: string, email: string, password: string, phone?: string) => Promise<void>;
   refresh: () => Promise<void>;
   logout: () => Promise<void>;
+  replaceToken: (token: string) => Promise<void>;
 };
 
 const key = 'haihand-buyer-session';
@@ -107,6 +108,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       register,
       refresh,
       logout: () => commit(null),
+      // C6: đổi mật khẩu tăng tokenVersion -> lưu token mới server trả về
+      replaceToken: async (token: string) => { if (session && token) await commit({ ...session, token }); },
     }}>
       {children}
     </SessionContext.Provider>

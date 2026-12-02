@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Chuẩn hóa URL ảnh.
+// ============================================================================
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
 
 export const DEFAULT_AVATAR_PLACEHOLDER =

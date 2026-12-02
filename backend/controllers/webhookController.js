@@ -1,97 +1,105 @@
+// ============================================================================
+// Cụm chức năng: Vận chuyển & địa chỉ (GHN)
+// Xử lý webhook GHN: kiểm token, cập nhật trạng thái đơn.
+// ============================================================================
+const crypto = require('crypto');
 const Order = require('../models/Order');
+const { canonicalStatus } = require('../utils/b2c');
+const { cancelOrder, transitionOrder } = require('../services/orderService');
 
 /**
  * Controller: Xử lý Webhook cập nhật trạng thái vận đơn thời gian thực từ GHN (Giao Hàng Nhanh)
  * Endpoint: POST /api/webhook/ghn
- * Access: Public (Không sử dụng auth middleware để GHN Server gọi trực tiếp)
+ *
+ * B6:
+ * - Bắt buộc header `x-ghn-token` khớp GHN_WEBHOOK_TOKEN (so sánh bằng crypto.timingSafeEqual), sai -> 401.
+ *   Chưa cấu hình GHN_WEBHOOK_TOKEN -> 503 (không nhận webhook không xác thực).
+ * - Đổi trạng thái qua transitionOrder, hủy / hoàn hàng qua cancelOrder.
+ * - Đơn đã đóng (released / refunded / Completed / Cancelled) bị bỏ qua.
+ * - Chỉ phản hồi { ok: true }, không trả dữ liệu đơn hàng.
  */
+const SHIPPING_STATUSES = ['picking', 'picked', 'storing', 'transporting', 'sorting', 'delivering'];
+const CANCEL_STATUSES = ['cancel', 'return', 'returned'];
+const CLOSED_PAYMENT = ['released', 'refunded'];
+const CLOSED_STATUS = ['Completed', 'Cancelled'];
+
+function tokenMatches(provided, expected) {
+  const a = Buffer.from(String(provided || ''), 'utf8');
+  const b = Buffer.from(String(expected), 'utf8');
+  if (a.length !== b.length) {
+    crypto.timingSafeEqual(b, b); // giữ thời gian xử lý tương đương
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
+}
+
+const SYSTEM = { role: 'system' };
+
+async function safeTransition(orderId, to) {
+  try {
+    return await transitionOrder(orderId, to, SYSTEM);
+  } catch (err) {
+    console.warn(`[GHN Webhook] Bỏ qua chuyển ${to} cho đơn ${orderId}: ${err.message}`);
+    return null;
+  }
+}
+
 const handleGHNWebhook = async (req, res) => {
   try {
-    // 1. Trích xuất thông tin từ GHN Webhook Payload
+    const expected = (process.env.GHN_WEBHOOK_TOKEN || '').trim();
+    if (!expected) {
+      return res.status(503).json({ ok: false, message: 'Webhook GHN chưa được cấu hình' });
+    }
+    if (!tokenMatches(req.get('x-ghn-token'), expected)) {
+      return res.status(401).json({ ok: false, message: 'Unauthorized' });
+    }
+
     const { ClientOrderCode, Status, Reason, OrderCode, Description } = req.body || {};
-
-    // Kiểm tra dữ liệu bắt buộc
     if (!ClientOrderCode || !Status) {
-      return res.status(400).json({
-        success: false,
-        message: 'Thiếu thông tin bắt buộc: ClientOrderCode hoặc Status từ GHN Webhook!'
-      });
+      return res.status(400).json({ ok: false, message: 'Thiếu ClientOrderCode hoặc Status' });
     }
 
-    // 2. Tìm kiếm Order trong Database bằng ClientOrderCode (map với Order._id)
-    const order = await Order.findById(ClientOrderCode);
+    const order = await Order.findById(String(ClientOrderCode));
+    if (!order) return res.status(200).json({ ok: true });
 
-    if (!order) {
-      return res.status(404).json({
-        success: false,
-        message: `Không tìm thấy đơn hàng với ClientOrderCode: ${ClientOrderCode}`
-      });
-    }
-
-    // 3. Khởi tạo mảng trackingLogs nếu đơn hàng cũ chưa có
-    if (!Array.isArray(order.trackingLogs)) {
-      order.trackingLogs = [];
-    }
-
-    // 4. Tạo bản ghi lịch sử hành trình mới và đẩy vào mảng trackingLogs
-    const logDescription =
-      Reason ||
-      Description ||
-      `Cập nhật trạng thái vận chuyển từ GHN: ${Status}`;
-
-    const newTrackingLog = {
-      status: String(Status).trim(),
-      description: String(logDescription).trim(),
-      updated_at: new Date()
-    };
-
-    order.trackingLogs.push(newTrackingLog);
-
-    // 5. Cập nhật trạng thái giao hàng chính (shippingStatus) của Order
     const normalizedStatus = String(Status).trim();
-    order.shippingStatus = normalizedStatus;
+    const lowerStatus = normalizedStatus.toLowerCase();
+    const logDescription = String(Reason || Description || `Cập nhật trạng thái vận chuyển từ GHN: ${normalizedStatus}`).trim().slice(0, 500);
 
-    // Nếu GHN gửi kèm mã vận đơn OrderCode mà đơn hàng chưa lưu thì đồng bộ luôn
-    if (OrderCode && !order.trackingCode) {
-      order.trackingCode = String(OrderCode).trim();
+    // Ghi hành trình (atomic), kể cả khi đơn đã đóng
+    const set = { shippingStatus: normalizedStatus };
+    if (OrderCode && !order.trackingCode) set.trackingCode = String(OrderCode).trim();
+    await Order.updateOne(
+      { _id: order._id },
+      { $push: { trackingLogs: { status: normalizedStatus, description: logDescription, updated_at: new Date() } }, $set: set }
+    );
+
+    // Đơn đã đóng -> không đổi trạng thái / tiền
+    const current = canonicalStatus(order.status);
+    if (CLOSED_PAYMENT.includes(order.paymentStatus) || CLOSED_STATUS.includes(current)) {
+      return res.status(200).json({ ok: true });
     }
 
-    // Đồng bộ trạng thái tổng của đơn hàng (Order.status) theo luồng nghiệp vụ sàn
-    const lowerStatus = normalizedStatus.toLowerCase();
     if (lowerStatus === 'delivered') {
-      order.status = 'Delivered';
-      order.deliveredAt = new Date();
-    } else if (['picking', 'picked', 'storing', 'transporting', 'sorting', 'delivering'].includes(lowerStatus)) {
-      order.status = 'Shipped';
-    } else if (['return', 'returned', 'cancel', 'lost', 'damage'].includes(lowerStatus)) {
-      if (lowerStatus === 'cancel') {
-        order.status = 'Cancelled';
-        order.cancelledAt = new Date();
-        order.cancelReason = logDescription;
+      if (current === 'Processing') await safeTransition(order._id, 'Shipped');
+      await safeTransition(order._id, 'Delivered');
+    } else if (SHIPPING_STATUSES.includes(lowerStatus)) {
+      if (current === 'Processing') await safeTransition(order._id, 'Shipped');
+    } else if (CANCEL_STATUSES.includes(lowerStatus)) {
+      try {
+        await cancelOrder(order._id, { by: SYSTEM, reason: logDescription, skipShipmentCancel: true });
+      } catch (cancelErr) {
+        console.warn('[GHN Webhook] Không hủy được đơn:', cancelErr.message);
       }
     }
 
-    // 6. Lưu thay đổi vào MongoDB
-    await order.save();
-
-    // 7. Phản hồi 200 OK ngay lập tức để GHN Server không bị timeout hoặc retry
-    return res.status(200).json({
-      success: true,
-      message: 'Cập nhật trạng thái vận đơn GHN thành công!',
-      shippingStatus: order.shippingStatus,
-      trackingLogs: order.trackingLogs
-    });
+    return res.status(200).json({ ok: true });
   } catch (error) {
     console.error('❌ [GHN Webhook Error]:', error.message);
-    return res.status(500).json({
-      success: false,
-      message: 'Lỗi máy chủ khi xử lý GHN Webhook',
-      error: error.message
-    });
+    return res.status(500).json({ ok: false });
   }
 };
 
 module.exports = {
   handleGHNWebhook
 };
-

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// Tham số cho engine phân tích hành vi và gợi ý (trọng số sự kiện, half-life, giới hạn).
+// ============================================================================
 /**
  * Configuration for User Behavioral Analytics & Recommendation Engine
  * HaiHand Marketplace

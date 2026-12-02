@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Cấu hình upload file.
+// ============================================================================
 const fs = require('fs');
 const path = require('path');
 const multer = require('multer');

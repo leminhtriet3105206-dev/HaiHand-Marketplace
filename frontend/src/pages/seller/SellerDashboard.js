@@ -1,7 +1,11 @@
+// ============================================================================
+// Cụm chức năng: Kênh người bán
+// Tổng quan kênh người bán.
+// ============================================================================
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';
-import { useToast } from '../../components/Toast';
+import { useToast } from '../../components/common/Toast';
 
 const SellerDashboard = () => {
     const toast = useToast();

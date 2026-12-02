@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Axios dùng chung: base URL, gắn token, xử lý lỗi.
+// ============================================================================
 import axios from 'axios';
 import { getAnalyticsIds, isTrackingAllowed } from '../analytics/tracker';
 
@@ -14,9 +18,6 @@ axiosClient.interceptors.request.use((config) => {
       const user = JSON.parse(stored);
       if (user?.token) {
         config.headers.Authorization = `Bearer ${user.token}`;
-      }
-      if (user?._id) {
-        config.headers.userid = user._id;
       }
     }
   } catch (e) { }
@@ -81,6 +82,25 @@ export const persistUser = (user) => {
   localStorage.setItem('user', JSON.stringify(next));
   window.dispatchEvent(new Event('userUpdated'));
   return next;
+};
+
+/**
+ * Lưu hồ sơ trả về từ đăng nhập Ví HaiPay mà không làm mất phiên HaiHand:
+ * chỉ giữ token marketplace cũ nếu đó là cùng một tài khoản.
+ */
+export const persistWalletUser = (walletUser) => {
+  if (!walletUser) return;
+  let prev = {};
+  try {
+    const s = localStorage.getItem('user');
+    prev = s && s !== 'undefined' ? JSON.parse(s) : {};
+  } catch {
+    prev = {};
+  }
+  const sameAccount = prev && prev._id && String(prev._id) === String(walletUser._id);
+  const next = sameAccount ? { ...prev, ...walletUser, token: prev.token } : { ...walletUser };
+  localStorage.setItem('user', JSON.stringify(next));
+  window.dispatchEvent(new Event('userUpdated'));
 };
 
 export const getSellerEntryPath = (user) => {

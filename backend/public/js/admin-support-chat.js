@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Tin nhắn & chat hỗ trợ
+// Script chạy trên trình duyệt cho khung chat hỗ trợ trong trang admin.
+// ============================================================================
 (() => {
   const list = document.getElementById('support-conversations');
   const messages = document.getElementById('support-messages');

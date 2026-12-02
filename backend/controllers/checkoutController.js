@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Đặt hàng & đơn hàng
+// Xử lý đặt hàng (POST /api/checkout): kiểm tra giỏ, giữ tồn kho, tạo đơn, phiên thanh toán VNPay/HaiPay/COD.
+// ============================================================================
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const Order = require('../models/Order');
@@ -5,21 +9,130 @@ const PaymentSession = require('../models/PaymentSession');
 const Transaction = require('../models/Transaction');
 const { Product, Post } = require('../models/Product');
 const Notification = require('../models/Notification');
+const Settings = require('../models/Settings');
 const { sendNotification } = require('../utils/notificationService');
 const shippingService = require('../services/shipping');
 const { pickAddressFields, isCompleteAddress, formatAddress } = require('../models/schemas/Address');
 const { addAddressToUser } = require('../routes/address');
-const { productOwnerId, displayProductName, orderSellerId } = require('../utils/b2c');
+const { productOwnerId, displayProductName, orderSellerId, CATALOG_VISIBLE } = require('../utils/b2c');
 const { buildVnpayPaymentUrl, normalizeIp } = require('../utils/vnpay');
 const { recordServerEvent } = require('../services/behaviorAnalysisService');
-const { trackServerEvent } = require('../analytics/track');
+const { trackServerEvent } = require('../tracking/track');
+const { getPlatformFeePercent, computeOrderFees, orderSellerReceive } = require('../utils/fees');
+
+const PAYMENT_METHODS = ['COD', 'VNPAY', 'HAIPAY'];
+const METHOD_FLAG = { COD: 'codEnabled', VNPAY: 'vnpayEnabled', HAIPAY: 'haipayEnabled' };
+
+class CheckoutError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/**
+ * B7: giữ kho nguyên tử cho từng dòng hàng. Lỗi ở dòng nào thì trả lại các dòng đã giữ.
+ * lines: [{ productId, quantity, name }]
+ */
+async function reserveStock(lines) {
+  const reserved = [];
+  for (const line of lines) {
+    const res = await Post.updateOne(
+      { _id: line.productId, stockQuantity: { $gte: line.quantity } },
+      { $inc: { stockQuantity: -line.quantity, quantity: -line.quantity } }
+    );
+    if (!res || !res.modifiedCount) {
+      await releaseStock(reserved);
+      throw new CheckoutError(409, `Sản phẩm "${line.name || line.productId}" không còn đủ ${line.quantity} cái trong kho.`);
+    }
+    reserved.push(line);
+  }
+  await markSoldOut(reserved.map((l) => l.productId));
+  return reserved;
+}
+
+async function releaseStock(lines) {
+  for (const line of lines) {
+    await Post.updateOne({ _id: line.productId }, { $inc: { stockQuantity: line.quantity, quantity: line.quantity } });
+    // Hết hàng do đơn này -> mở bán lại; sản phẩm chờ duyệt / bị ẩn giữ nguyên
+    await Post.updateOne({ _id: line.productId, status: 'out_of_stock', stockQuantity: { $gt: 0 } }, { $set: { status: 'active' } });
+  }
+}
+
+/**
+ * Trừ kho cho một đơn chưa trừ (VNPAY sau khi thanh toán). Cổng stockDeducted false -> true
+ * bảo đảm chỉ trừ một lần. Thiếu hàng -> không trừ âm, ghi stockShortage để admin xử lý.
+ */
+async function deductStockForOrder(order) {
+  const gate = await Order.findOneAndUpdate(
+    { _id: order._id, stockDeducted: { $ne: true } },
+    { $set: { stockDeducted: true } },
+    { new: true }
+  );
+  if (!gate) return { skipped: true };
+  const lines = (order.orderItems || [])
+    .filter((it) => it.productId)
+    .map((it) => ({ productId: String(it.productId), quantity: Math.max(1, Number(it.quantity) || 1), name: it.name }));
+  try {
+    await reserveStock(lines);
+    return { deducted: true };
+  } catch (err) {
+    if (!(err instanceof CheckoutError)) throw err;
+    await Order.updateOne({ _id: order._id }, { $set: { stockDeducted: false, stockShortage: true } });
+    console.warn(`[checkout] Thiếu hàng khi trừ kho đơn ${order._id}: ${err.message}`);
+    return { shortage: true };
+  }
+}
+
+async function markSoldOut(productIds) {
+  if (!productIds.length) return;
+  await Post.updateMany(
+    { _id: { $in: productIds }, stockQuantity: { $lte: 0 }, status: { $in: CATALOG_VISIBLE } },
+    { $set: { status: 'out_of_stock' } }
+  );
+}
+
+const CANCELLED_ORDER_STATUSES = ['Cancelled', 'Đã hủy', 'Đã hủy (Chờ hoàn tiền)'];
+
+/**
+ * B1: tiền về cho một đơn đã bị hủy trước đó (vd. khách hủy đơn VNPAY rồi vẫn thanh toán).
+ * Cổng 'unpaid' -> 'refunded' rồi cộng lại ví người mua đúng một lần.
+ */
+async function refundLatePayment(orderId, session) {
+  const order = await Order.findOneAndUpdate(
+    { _id: orderId, paymentStatus: 'unpaid', status: { $in: CANCELLED_ORDER_STATUSES } },
+    { $set: { paymentStatus: 'refunded', paidAt: new Date(), refundedAt: new Date() } },
+    { new: true }
+  );
+  if (!order) return null;
+  const amount = Math.round(Number(order.totalPrice) || 0);
+  const buyerId = order.buyerId || order.buyer || session.buyer;
+  await User.updateOne({ _id: buyerId }, { $inc: { walletBalance: amount } });
+  try {
+    await Transaction.create({
+      user: buyerId,
+      type: 'Hoàn tiền',
+      amount,
+      status: 'Thành công',
+      description: `Hoàn tiền đơn #${String(order._id).slice(-6).toUpperCase()} đã hủy trước khi thanh toán hoàn tất`
+    });
+  } catch (e) {
+    console.warn('Lỗi ghi Transaction hoàn tiền:', e.message);
+  }
+  return order;
+}
 
 /**
  * Helper to settle payment for a paymentSession (called by VNPAY verify/IPN or HaiPay)
  */
+/** C7: id analytics từ header client (chỉ ký tự an toàn, tối đa 64). */
+function analyticsIdFromHeader(value) {
+  return typeof value === 'string' ? value.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : '';
+}
+
 async function settlePaymentSession(parentOrderId, { gatewayPayload = {}, paymentMethod } = {}) {
   // Atomic state transition: Only transition if status is not already paid
-  const session = await PaymentSession.findOneAndUpdate(
+  let session = await PaymentSession.findOneAndUpdate(
     { parentOrderId, status: { $ne: 'paid' } },
     {
       $set: {
@@ -30,26 +143,39 @@ async function settlePaymentSession(parentOrderId, { gatewayPayload = {}, paymen
     },
     { new: true }
   );
+  let alreadyPaid = false;
 
   if (!session) {
     const verifiedSession = await PaymentSession.findOne({ parentOrderId });
-    if (verifiedSession && verifiedSession.status === 'paid') {
-      return { session: verifiedSession, alreadyPaid: true };
+    if (!verifiedSession || verifiedSession.status !== 'paid') {
+      throw new Error(`Không tìm thấy phiên thanh toán với mã ${parentOrderId}`);
     }
-    throw new Error(`Không tìm thấy phiên thanh toán với mã ${parentOrderId}`);
+    // B1: phiên đã 'paid' (IPN lặp lại hoặc lần settle trước dừng giữa chừng): chạy lại các cổng
+    // theo từng đơn; đơn nào đã xử lý thì bị bỏ qua nên không cộng tiền 2 lần.
+    session = verifiedSession;
+    alreadyPaid = true;
   }
 
-  // Find all child orders
-  const orders = await Order.find({ _id: { $in: session.orderIds } });
-  for (const order of orders) {
-    order.paymentStatus = 'escrow'; // Platform holds funds
-    order.paidAt = new Date();
-    order.status = 'Pending'; // Ready for seller to prepare
-    await order.save();
+  // B1: từng đơn con đi qua cổng nguyên tử 'unpaid' (chưa hủy) -> 'escrow'.
+  // Đơn đã bị hủy trước khi tiền về thì hoàn tiền vào ví người mua (đúng 1 lần).
+  const orders = [];
+  for (const orderId of session.orderIds || []) {
+    const order = await Order.findOneAndUpdate(
+      { _id: orderId, paymentStatus: 'unpaid', status: { $nin: CANCELLED_ORDER_STATUSES } },
+      { $set: { paymentStatus: 'escrow', paidAt: new Date() } },
+      { new: true }
+    );
+    if (!order) {
+      await refundLatePayment(orderId, session);
+      continue;
+    }
+    orders.push(order);
 
     Promise.resolve(
       trackServerEvent('payment_success', {
         userId: order.buyerId || order.buyer,
+        sessionId: session.analyticsSessionId || '',
+        anonymousId: session.analyticsAnonymousId || '',
         props: {
           orderId: order._id,
           method: paymentMethod || session.paymentMethod || 'VNPAY'
@@ -61,7 +187,7 @@ async function settlePaymentSession(parentOrderId, { gatewayPayload = {}, paymen
     const sId = orderSellerId(order);
     if (sId) {
       await User.findByIdAndUpdate(sId, {
-        $inc: { pendingBalance: order.totalPrice * 0.95 }
+        $inc: { pendingBalance: orderSellerReceive(order) }
       });
     }
 
@@ -85,23 +211,12 @@ async function settlePaymentSession(parentOrderId, { gatewayPayload = {}, paymen
     }
   }
 
-  // Deduct inventory for purchased items
-  if (Array.isArray(session.purchasedItems)) {
-    for (const item of session.purchasedItems) {
-      if (item.productId && mongoose.Types.ObjectId.isValid(item.productId)) {
-        const post = await Post.findById(item.productId);
-        if (post) {
-          const qty = Number(item.quantity) || 1;
-          const currentStock = post.stockQuantity ?? post.quantity ?? 0;
-          const nextStock = Math.max(0, currentStock - qty);
-          post.stockQuantity = nextStock;
-          post.quantity = nextStock;
-          if (nextStock === 0) post.status = 'out_of_stock';
-          await post.save();
-        }
-      }
-    }
+  // B7: trừ kho đúng một lần cho các đơn chưa giữ kho (VNPAY), bằng $inc có điều kiện
+  for (const order of orders) {
+    await deductStockForOrder(order);
   }
+
+  if (orders.length === 0) return { session, orders, alreadyPaid };
 
   // Clear purchased items from buyer's cart
   const buyer = await User.findById(session.buyer);
@@ -113,7 +228,7 @@ async function settlePaymentSession(parentOrderId, { gatewayPayload = {}, paymen
     await buyer.save();
   }
 
-  return { session, orders, alreadyPaid: false };
+  return { session, orders, alreadyPaid };
 }
 
 /**
@@ -141,6 +256,16 @@ async function processCheckout(req, res) {
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: 'Vui lòng chọn ít nhất 1 sản phẩm để đặt hàng' });
+    }
+
+    // B7: chỉ nhận phương thức thanh toán hợp lệ và đang được bật
+    if (!PAYMENT_METHODS.includes(paymentMethod)) {
+      return res.status(400).json({ message: 'Phương thức thanh toán không hợp lệ' });
+    }
+    let globalSetting = null;
+    try { globalSetting = await Settings.findOne(); } catch (e) { globalSetting = null; }
+    if (globalSetting && globalSetting[METHOD_FLAG[paymentMethod]] === false) {
+      return res.status(400).json({ message: 'Phương thức thanh toán này đang tạm tắt' });
     }
 
     // 1. Resolve and validate Shipping Address
@@ -188,7 +313,10 @@ async function processCheckout(req, res) {
         qty = parsed;
       }
       if (pId && mongoose.Types.ObjectId.isValid(pId)) {
-        normalizedItems.push({ productId: pId, quantity: qty });
+        // B7: gộp các dòng trùng sản phẩm
+        const existing = normalizedItems.find((n) => n.productId === pId);
+        if (existing) existing.quantity += qty;
+        else normalizedItems.push({ productId: pId, quantity: qty });
       }
     }
 
@@ -198,12 +326,17 @@ async function processCheckout(req, res) {
 
     // 3. Load products from DB and check stock server-side
     const productIds = normalizedItems.map((n) => n.productId);
-    const dbProducts = await Post.find({ _id: { $in: productIds } });
+    // B7: chỉ bán sản phẩm đang hiển thị trên catalog
+    const dbProducts = await Post.find({ _id: { $in: productIds }, status: { $in: CATALOG_VISIBLE } });
     if (!dbProducts || dbProducts.length === 0) {
       return res.status(404).json({ message: 'Không tìm thấy sản phẩm trong hệ thống' });
     }
 
     const productMap = new Map(dbProducts.map((p) => [p._id.toString(), p]));
+    const missing = normalizedItems.filter((n) => !productMap.has(n.productId));
+    if (missing.length > 0) {
+      return res.status(400).json({ message: 'Có sản phẩm đã ngừng bán hoặc chưa được duyệt. Vui lòng cập nhật lại giỏ hàng.' });
+    }
 
     // Group items by sellerId
     const groupsBySeller = {};
@@ -211,9 +344,12 @@ async function processCheckout(req, res) {
       const p = productMap.get(item.productId);
       if (!p) continue;
 
-      let sId = productOwnerId(p);
+      const sId = productOwnerId(p);
       if (!sId || !mongoose.Types.ObjectId.isValid(sId)) {
-        sId = buyer._id.toString(); // Fallback
+        return res.status(400).json({ message: `Sản phẩm "${displayProductName(p)}" không có người bán hợp lệ` });
+      }
+      if (sId === buyer._id.toString()) {
+        return res.status(400).json({ message: 'Bạn không thể mua sản phẩm của chính mình' });
       }
 
       if (!groupsBySeller[sId]) {
@@ -300,7 +436,10 @@ async function processCheckout(req, res) {
       });
     }
 
-    const finalAmount = totalItemsSubtotal + totalShippingFee;
+    const finalAmount = Math.round(totalItemsSubtotal + totalShippingFee);
+    if (!(finalAmount > 0) || !(totalItemsSubtotal > 0)) {
+      return res.status(400).json({ message: 'Giá trị đơn hàng không hợp lệ' });
+    }
 
     // Check HaiPay balance if using wallet
     if (paymentMethod === 'HAIPAY') {
@@ -319,9 +458,27 @@ async function processCheckout(req, res) {
     const randSuffix = Math.random().toString(36).substring(2, 8).toUpperCase();
     const parentOrderId = `HH${dateStr}${randSuffix}`;
 
+    // B7: COD và HAIPAY giữ kho ngay khi đặt (nguyên tử). VNPAY chỉ trừ kho khi thanh toán thành công.
+    const reservesNow = paymentMethod === 'COD' || paymentMethod === 'HAIPAY';
+    let reservedLines = [];
+    if (reservesNow) {
+      try {
+        reservedLines = await reserveStock(normalizedItems.map((n) => ({
+          productId: n.productId,
+          quantity: n.quantity,
+          name: displayProductName(productMap.get(n.productId))
+        })));
+      } catch (err) {
+        if (err instanceof CheckoutError) return res.status(err.status).json({ message: err.message });
+        throw err;
+      }
+    }
+
     // 6. Create Order documents
     const savedOrders = [];
     const formattedAddressStr = formatAddress(targetAddress);
+    const feePercent = await getPlatformFeePercent();
+    try {
 
     for (const pkg of sellerPackages) {
       const newOrder = new Order({
@@ -335,17 +492,25 @@ async function processCheckout(req, res) {
         itemsSubtotal: pkg.itemsSubtotal,
         shippingFee: pkg.shippingFee,
         totalPrice: pkg.totalPrice,
+        ...computeOrderFees(pkg.itemsSubtotal, feePercent),
         phone: targetAddress.phone,
         address: formattedAddressStr,
         shippingAddress: targetAddress,
         shippingService: pkg.shippingService,
         paymentMethod,
-        paymentStatus: paymentMethod === 'HAIPAY' ? 'escrow' : 'unpaid',
-        status: 'Pending'
+        paymentStatus: 'unpaid', // B1: chỉ settlePaymentSession mới chuyển sang 'escrow'
+        status: 'Pending',
+        stockDeducted: reservesNow
       });
 
       await newOrder.save();
       savedOrders.push(newOrder);
+    }
+    } catch (createErr) {
+      // Không tạo được đơn -> trả lại kho đã giữ
+      await Order.deleteMany({ parentOrderId });
+      await releaseStock(reservedLines);
+      throw createErr;
     }
 
     // 7. Create PaymentSession
@@ -361,8 +526,9 @@ async function processCheckout(req, res) {
       shippingTotal: totalShippingFee,
       amount: finalAmount,
       method: paymentMethod,
-      status: paymentMethod === 'HAIPAY' ? 'paid' : (paymentMethod === 'COD' ? 'pending' : 'pending'),
-      paidAt: paymentMethod === 'HAIPAY' ? new Date() : undefined
+      status: 'pending', // B1: kể cả HAIPAY, để settlePaymentSession chạy đúng 1 lần
+      analyticsSessionId: analyticsIdFromHeader(req.headers['x-hh-sid']),
+      analyticsAnonymousId: analyticsIdFromHeader(req.headers['x-hh-aid'])
     });
     await paymentSession.save();
 
@@ -387,6 +553,7 @@ async function processCheckout(req, res) {
         // Rollback created sub-orders and session upon balance or concurrency failure
         await Order.deleteMany({ parentOrderId });
         await PaymentSession.deleteOne({ parentOrderId });
+        await releaseStock(reservedLines);
         return res.status(400).json({
           message: 'Số dư Ví HaiPay không đủ hoặc giao dịch bị từ chối do xung đột đồng thời. Vui lòng thử lại!'
         });
@@ -406,24 +573,16 @@ async function processCheckout(req, res) {
         console.warn('Lỗi ghi Transaction ví:', txErr.message);
       }
 
-      // Settle session right away
-      await settlePaymentSession(parentOrderId, {
-        gatewayPayload: { type: 'HAIPAY_WALLET', buyerBalanceAfter: updatedBuyer.walletBalance }
-      });
-    } else if (paymentMethod === 'COD') {
-      // Deduct inventory & remove purchased items from cart immediately
-      for (const item of normalizedItems) {
-        const post = productMap.get(item.productId);
-        if (post) {
-          const currentStock = post.stockQuantity ?? post.quantity ?? 0;
-          const nextStock = Math.max(0, currentStock - item.quantity);
-          post.stockQuantity = nextStock;
-          post.quantity = nextStock;
-          if (nextStock === 0) post.status = 'out_of_stock';
-          await post.save();
-        }
+      // B1: ví đã trừ -> settle (escrow, cộng pendingBalance người bán, xóa giỏ). Settle idempotent nên thử lại 1 lần.
+      const payload = { type: 'HAIPAY_WALLET', buyerBalanceAfter: updatedBuyer.walletBalance };
+      try {
+        await settlePaymentSession(parentOrderId, { gatewayPayload: payload, paymentMethod: 'HAIPAY' });
+      } catch (settleErr) {
+        console.error(`[checkout] settle HAIPAY ${parentOrderId} lỗi, thử lại:`, settleErr.message);
+        await settlePaymentSession(parentOrderId, { gatewayPayload: payload, paymentMethod: 'HAIPAY' });
       }
-
+    } else if (paymentMethod === 'COD') {
+      // Kho đã được giữ nguyên tử ở trên (B7); chỉ còn xóa khỏi giỏ hàng
       const purchasedIdsStr = normalizedItems.map((n) => n.productId);
       buyer.cart = buyerCart.filter(
         (c) => c.product && !purchasedIdsStr.includes(c.product.toString())
@@ -542,5 +701,8 @@ async function processCheckout(req, res) {
 
 module.exports = {
   processCheckout,
-  settlePaymentSession
+  settlePaymentSession,
+  reserveStock,
+  releaseStock,
+  deductStockForOrder
 };

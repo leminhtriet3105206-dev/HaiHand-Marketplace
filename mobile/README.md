@@ -1,6 +1,6 @@
 # HaiHand Mobile (người mua)
 
-Ứng dụng React Native + Expo SDK 58 chuyển giao diện người mua từ `stitch_haihand/`. Dữ liệu sản phẩm, tài khoản, giỏ hàng, đơn hàng, tin nhắn và thông báo lấy qua API Express hiện có. MongoDB được backend truy cập; ứng dụng không kết nối trực tiếp với database.
+Ứng dụng React Native + Expo SDK 58 chuyển giao diện người mua từ `docs/design/mobile-stitch/`. Dữ liệu sản phẩm, tài khoản, giỏ hàng, đơn hàng, tin nhắn và thông báo lấy qua API Express hiện có. MongoDB được backend truy cập; ứng dụng không kết nối trực tiếp với database.
 
 ## Màn hình
 
@@ -50,10 +50,10 @@ Có thể xem trước bằng `npm run web`; web dùng `http://localhost:4000` k
 - VNPAY mở trình duyệt ngoài. Màn `payment-status` kiểm tra trạng thái đơn hàng từ backend khi quay lại app hoặc bấm kiểm tra lại; chỉ đơn đã chuyển sang `escrow`/`released` mới được báo đã thanh toán. Nếu backend chưa xác nhận, tiếp tục hiển thị chờ xác nhận. Callback vẫn do website/backend hiện có xử lý.
 - Tin nhắn dùng REST, chỉ kiểm tra tin chưa đọc mỗi 15 giây khi màn chat đang mở và app ở foreground; lịch sử được tải lại khi cần. Mobile chưa dùng Socket.IO như bản web.
 - Bản phát hành bắt buộc `EXPO_PUBLIC_API_URL` trỏ tới máy chủ HTTPS. Địa chỉ HTTP mặc định chỉ dành cho Expo khi phát triển trong mạng nội bộ.
-- Bộ canvas có thể chỉnh sửa cho Hộp thư, Chat, Thông báo, Tài khoản: `designs/haihand-buyer-mobile/`.
+- Bộ canvas có thể chỉnh sửa cho Hộp thư, Chat, Thông báo, Tài khoản: `docs/design/haihand-buyer-mobile/`.
 
 ## Mở máy ảo bằng Quick Boot
 
-Từ thư mục gốc dự án, chạy `.\Start-HaiHand-Mobile.ps1`. Script mở AVD `HaiHand_API33` bằng Quick Boot, chờ Android khởi động xong rồi tự chạy `npx expo start --go --android` trong thư mục `mobile` để mở app bằng Expo Go. Script không chạy Docker hoặc backend; hãy bật chúng riêng khi cần. Giữ cửa sổ PowerShell mở trong lúc dùng app và nhấn Ctrl+C để dừng Expo.
+Từ thư mục gốc dự án, chạy `.\mobile\scripts\Start-HaiHand-Mobile.ps1`. Script mở AVD `HaiHand_API33` bằng Quick Boot, chờ Android khởi động xong rồi tự chạy `npx expo start --go --android` trong thư mục `mobile` để mở app bằng Expo Go. Script không chạy Docker hoặc backend; hãy bật chúng riêng khi cần. Giữ cửa sổ PowerShell mở trong lúc dùng app và nhấn Ctrl+C để dừng Expo.
 
 Nếu đáy cửa sổ máy ảo bị thanh taskbar che, kéo một góc cửa sổ vào trong để thu nhỏ. Emulator tự giữ đúng tỉ lệ màn hình điện thoại.

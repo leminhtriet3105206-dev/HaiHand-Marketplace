@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// Tính danh sách gợi ý sản phẩm.
+// ============================================================================
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const { Product, Post } = require('../models/Product');

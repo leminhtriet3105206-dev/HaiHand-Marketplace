@@ -4,6 +4,48 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><%= typeof pageTitle !== 'undefined' ? pageTitle : 'HaiHand Admin Portal' %></title>
+    <!-- C2: gửi kèm CSRF token (cookie XSRF_TOKEN) cho mọi form POST và fetch không phải GET -->
+    <script>
+        (function () {
+            function csrfToken() {
+                var m = document.cookie.match(/(?:^|;\s*)XSRF_TOKEN=([^;]+)/);
+                return m ? decodeURIComponent(m[1]) : '';
+            }
+            var origFetch = window.fetch;
+            window.fetch = function (input, init) {
+                init = init || {};
+                var method = String(init.method || (input && input.method) || 'GET').toUpperCase();
+                var url = typeof input === 'string' ? input : (input && input.url) || '';
+                var sameOrigin = !/^https?:\/\//i.test(url) || url.indexOf(window.location.origin) === 0;
+                if (sameOrigin && ['GET', 'HEAD', 'OPTIONS'].indexOf(method) === -1) {
+                    var headers = new Headers(init.headers || (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined));
+                    headers.set('X-XSRF-TOKEN', csrfToken());
+                    init.headers = headers;
+                }
+                return origFetch.call(this, input, init);
+            };
+            function stamp(form) {
+                if (!form || String(form.method).toLowerCase() !== 'post') return;
+                var input = form.querySelector('input[name="_csrf"]');
+                if (!input) {
+                    input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = '_csrf';
+                    form.appendChild(input);
+                }
+                input.value = csrfToken();
+                if (String(form.enctype).toLowerCase() === 'multipart/form-data') {
+                    var action = form.getAttribute('action') || window.location.pathname;
+                    action = action.replace(/([?&])_csrf=[^&]*&?/, '$1').replace(/[?&]$/, '');
+                    form.setAttribute('action', action + (action.indexOf('?') === -1 ? '?' : '&') + '_csrf=' + encodeURIComponent(csrfToken()));
+                }
+            }
+            document.addEventListener('DOMContentLoaded', function () {
+                Array.prototype.forEach.call(document.querySelectorAll('form'), stamp);
+            });
+            document.addEventListener('submit', function (e) { stamp(e.target); }, true);
+        })();
+    </script>
     
     <!-- Instant Dark Mode Detection Script (Prevents flash of white) -->
     <script>

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Ví HaiPay & thanh toán (VNPay)
+// Bố cục khu vực HaiPay.
+// ============================================================================
 import React from 'react';
 import { Link, useNavigate, Outlet } from 'react-router-dom';
 

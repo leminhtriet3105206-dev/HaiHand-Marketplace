@@ -72,22 +72,24 @@
 
                             <!-- Status -->
                             <td class="px-6 py-4 text-center">
-                                <% if (order.status === 'Đã thanh toán cho người bán' || order.status === 'Đã hủy' || order.status === 'Hoàn thành') { %>
+                                <% /* C2: nút/khóa dựa trên trạng thái chuẩn + paymentStatus */ %>
+                                <% const CANON = { 'Chờ xác nhận': 'Pending', 'Chờ thanh toán VNPay': 'Pending', 'Đã thanh toán (Admin giữ tiền)': 'Pending', 'Người bán đã chuẩn bị hàng': 'Processing', 'Đang giao hàng': 'Shipped', 'Đang giao': 'Shipped', 'Đã giao hàng': 'Delivered', 'Hoàn thành': 'Completed', 'Đã thanh toán cho người bán': 'Completed', 'Đã hủy': 'Cancelled', 'Đã hủy (Chờ hoàn tiền)': 'Cancelled' }; %>
+                                <% const canon = CANON[order.status] || order.status || 'Pending'; %>
+                                <% if (canon === 'Completed' || canon === 'Cancelled') { %>
                                     <span class="px-3 py-1 rounded-full text-[10px] font-bold uppercase inline-block
-                                        <%= order.status.includes('thanh toán') || order.status === 'Hoàn thành' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800' %>">
+                                        <%= canon === 'Completed' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800' %>">
                                         <%= order.status %> 🔒
                                     </span>
                                 <% } else { %>
                                     <form action="/orders/update-status/<%= order._id %>" method="POST" class="inline-block">
-                                        <select name="status" onchange="this.form.submit()" 
+                                        <select name="status" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()" 
                                                 class="px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase border border-amber-200 dark:border-amber-800/60 cursor-pointer shadow-sm transition-all bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 outline-none">
-                                            <option value="Chờ xác nhận" <%= order.status === 'Chờ xác nhận' ? 'selected' : '' %>>Chờ xác nhận</option>
-                                            <option value="Đã thanh toán (Admin giữ tiền)" <%= order.status === 'Đã thanh toán (Admin giữ tiền)' ? 'selected' : '' %>>Đã thanh toán</option>
-                                            <option value="Người bán đã chuẩn bị hàng" <%= order.status === 'Người bán đã chuẩn bị hàng' ? 'selected' : '' %>>Người bán chuẩn bị xong</option>
-                                            <option value="Đang giao hàng" <%= order.status === 'Đang giao hàng' ? 'selected' : '' %>>Đang giao hàng</option>
-                                            <option value="Hoàn thành" <%= order.status === 'Hoàn thành' ? 'selected' : '' %>>Hoàn thành</option>
-                                            <option value="Đã hủy (Chờ hoàn tiền)" <%= order.status === 'Đã hủy (Chờ hoàn tiền)' ? 'selected' : '' %>>Chờ hoàn tiền</option>
-                                            <option value="Đã hủy" <%= order.status === 'Đã hủy' ? 'selected' : '' %>>Đã hủy</option>
+                                            <option value="Pending" <%= canon === 'Pending' ? 'selected' : '' %>>Chờ xác nhận</option>
+                                            <option value="Processing" <%= canon === 'Processing' ? 'selected' : '' %>>Người bán chuẩn bị hàng</option>
+                                            <option value="Shipped" <%= canon === 'Shipped' ? 'selected' : '' %>>Đang giao hàng</option>
+                                            <option value="Delivered" <%= canon === 'Delivered' ? 'selected' : '' %>>Đã giao hàng</option>
+                                            <option value="Completed">Hoàn thành</option>
+                                            <option value="Cancelled">Hủy đơn (hoàn tiền nếu đã thanh toán)</option>
                                         </select>
                                     </form>
                                 <% } %>
@@ -101,24 +103,26 @@
                                     Chi tiết
                                 </button>
 
-                                <% if (order.status === 'Hoàn thành') { %>
+                                <% if (canon === 'Completed' && order.paymentStatus === 'escrow') { %>
                                     <button onclick="releaseFunds('<%= order._id %>')" 
                                             class="bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-emerald-700 shadow-sm transition-all">
                                         Giải ngân
                                     </button>
                                 <% } %>
 
-                                <% if (order.status === 'Đã hủy (Chờ hoàn tiền)') { %>
+                                <% if (canon === 'Cancelled' && order.paymentStatus === 'escrow') { %>
                                     <button onclick="refundOrder('<%= order._id %>')" 
                                             class="bg-amber-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-amber-700 shadow-sm transition-all">
                                         Hoàn tiền
                                     </button>
                                 <% } %>
                                 
-                                <button onclick="deleteOrder('<%= order._id %>')" 
+                                <% if ((canon === 'Completed' || canon === 'Cancelled') && order.paymentStatus !== 'escrow') { %>
+                                <button onclick="deleteOrder('<%= order._id %>')" title="Ẩn đơn đã kết thúc (xóa mềm)"
                                         class="bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200/60 dark:border-rose-800/60 px-2.5 py-1.5 rounded-xl text-xs font-bold hover:bg-rose-100 transition-all">
                                     🗑️
                                 </button>
+                                <% } %>
                             </td>
                         </tr>
                         <% }) %>
@@ -171,10 +175,12 @@
     }
 
     async function deleteOrder(orderId) {
-        if(!confirm("⚠️ Bạn có chắc chắn muốn xóa vĩnh viễn đơn hàng này?")) return;
+        if(!confirm("⚠️ Ẩn đơn hàng đã kết thúc này khỏi danh sách?")) return;
         try {
-            const res = await fetch(`/admin/orders/delete/${orderId}`, { method: 'POST' });
-            if(res.ok) window.spaNavigate('/orders');
+            const res = await fetch(`/admin/orders/delete/${orderId}`, { method: 'POST', headers: { 'Accept': 'application/json' } });
+            if(res.ok) return window.spaNavigate('/orders');
+            const data = await res.json().catch(() => ({}));
+            alert(data.message || 'Không thể xóa đơn hàng này!');
         } catch (e) {
             alert("Lỗi khi xóa đơn hàng!");
         }
@@ -183,7 +189,7 @@
     async function releaseFunds(orderId) {
         if(!confirm("💰 Xác nhận giải ngân doanh thu cho người bán?")) return;
         try {
-            const res = await fetch(`/api/admin/release-funds/${orderId}`, { method: 'POST' });
+            const res = await fetch(`/api/admin/release-funds/${orderId}`, { method: 'POST', headers: { 'Accept': 'application/json' } });
             const data = await res.json();
             alert(data.message || 'Giải ngân thành công!');
             window.spaNavigate('/orders');
@@ -195,7 +201,7 @@
     async function refundOrder(orderId) {
         if(!confirm("💸 Xác nhận hoàn trả lại tiền vào ví HaiPay cho khách hàng?")) return;
         try {
-            const res = await fetch(`/api/admin/refund-order/${orderId}`, { method: 'POST' });
+            const res = await fetch(`/api/admin/refund-order/${orderId}`, { method: 'POST', headers: { 'Accept': 'application/json' } });
             const data = await res.json();
             alert(data.message || 'Hoàn tiền thành công!');
             window.spaNavigate('/orders');

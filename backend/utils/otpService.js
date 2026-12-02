@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Xác thực & tài khoản
+// Tạo, gửi và kiểm tra mã OTP.
+// ============================================================================
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
@@ -82,11 +86,13 @@ async function sendOtpEmail({ email, otp, purpose = 'LOGIN' }) {
     </div>
   `;
 
-  // Always log to console for instant developer feedback
-  console.log('\n==============================================');
-  console.log(`🔑 [HaiPay OTP Service] Code for ${email}: ${otp}`);
-  console.log(`📌 Purpose: ${purpose} | Expires in: 5 minutes`);
-  console.log('==============================================\n');
+  // A9: chỉ in OTP ra console khi KHÔNG chạy production
+  if (process.env.NODE_ENV !== 'production') {
+    console.log('\n==============================================');
+    console.log(`🔑 [HaiPay OTP Service] Code for ${email}: ${otp}`);
+    console.log(`📌 Purpose: ${purpose} | Expires in: 5 minutes`);
+    console.log('==============================================\n');
+  }
 
   if (transporter && email.includes('@')) {
     try {

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Tin nhắn & chat hỗ trợ
+// API tin nhắn người mua - người bán (/api/messages): hội thoại, gửi, chuyển tiếp, chặn, đánh dấu đã đọc.
+// ============================================================================
 const express = require('express');
 const mongoose = require('mongoose');
 const rateLimit = require('express-rate-limit');
@@ -492,6 +496,7 @@ module.exports = function createMessagesRouter({ io, upload, sendNotification } 
 
   // --- CÁC ROUTE CHÍNH (JWT BẮT BUỘC) ---
 
+  // ---------- Hội thoại và gửi tin ----------
   router.get('/conversations', protectStrict, handleListConversations);
   router.get('/unread-count', protectStrict, handleUnreadCount);
   router.get('/thread/:otherId', protectStrict, (req, res) => handleGetThread(req, res, req.params.otherId));
@@ -517,7 +522,45 @@ module.exports = function createMessagesRouter({ io, upload, sendNotification } 
         return res.status(err.statusCode || 400).json({ message: err.message || 'Lỗi tải ảnh đính kèm.' });
       });
     },
-    async (req, res) => {
+    (req, res) => handleSendMessage(req, res)
+  );
+
+  // ---------- Chuyển tiếp tin nhắn ----------
+  // C4: chuyển tiếp tin nhắn – người chuyển phải là thành viên hội thoại gốc; tin mới đi qua
+  // cùng luồng kiểm tra như gửi thường (chặn, luật người bán, gắn sản phẩm/đơn).
+  router.post('/:id/forward', protectStrict, messageRateLimiter, async (req, res) => {
+    try {
+      if (!mongoose.Types.ObjectId.isValid(String(req.params.id))) {
+        return res.status(404).json({ message: 'Không tìm thấy tin nhắn.' });
+      }
+      const original = await Message.findById(req.params.id)
+        .populate('post', '_id title name author sellerId')
+        .lean();
+      if (!original || original.isDeleted || original.deletedAt) {
+        return res.status(404).json({ message: 'Không tìm thấy tin nhắn.' });
+      }
+      const me = String(req.user._id);
+      const member = [original.sender, original.receiver].some((id) => String((id && id._id) || id) === me);
+      if (!member) return res.status(403).json({ message: 'Bạn không thuộc cuộc trò chuyện chứa tin nhắn này.' });
+
+      const receiverId = String((req.body && req.body.receiverId) || '');
+      const post = original.post && original.post._id ? original.post : null;
+      const postOwner = post ? String((post.sellerId && (post.sellerId._id || post.sellerId)) || (post.author && (post.author._id || post.author)) || '') : '';
+      const keepPost = post && (postOwner === me || postOwner === receiverId);
+      let content = typeof original.content === 'string' ? original.content : '';
+      if (post && !keepPost && !content) content = `📦 ${post.title || post.name || 'Sản phẩm'}`;
+
+      req.body = { receiverId, content, postId: keepPost ? String(post._id) : undefined };
+      req.files = undefined;
+      req.forwardImages = Array.isArray(original.images) ? original.images.filter((u) => typeof u === 'string').slice(0, MAX_IMAGES_PER_MESSAGE) : [];
+      return handleSendMessage(req, res);
+    } catch (err) {
+      console.error('Lỗi chuyển tiếp tin nhắn:', err);
+      return res.status(500).json({ message: 'Lỗi máy chủ khi chuyển tiếp tin nhắn' });
+    }
+  });
+
+  async function handleSendMessage(req, res) {
       try {
         const senderUser = req.user;
         const senderIdStr = senderUser._id.toString();
@@ -563,7 +606,7 @@ module.exports = function createMessagesRouter({ io, upload, sendNotification } 
         if (uploadedFiles.length > MAX_IMAGES_PER_MESSAGE) {
           return res.status(400).json({ message: `Chỉ được gửi tối đa ${MAX_IMAGES_PER_MESSAGE} ảnh mỗi tin.` });
         }
-        const images = uploadedFiles.map(normalizeFilePath).filter(Boolean);
+        const images = [...uploadedFiles.map(normalizeFilePath), ...(req.forwardImages || [])].filter(Boolean);
 
         let postDoc = null;
         if (postId) {
@@ -573,6 +616,12 @@ module.exports = function createMessagesRouter({ io, upload, sendNotification } 
           postDoc = await Post.findById(postId).select('_id title name price images image author sellerId').lean();
           if (!postDoc) {
             return res.status(404).json({ message: 'Không tìm thấy sản phẩm được gắn kèm.' });
+          }
+          // C4: chỉ gắn được sản phẩm của chính người gửi hoặc người nhận
+          const ownerRaw = postDoc.sellerId || postDoc.author;
+          const ownerId = ownerRaw ? String(ownerRaw._id || ownerRaw) : '';
+          if (ownerId !== senderIdStr && ownerId !== String(receiverId)) {
+            return res.status(400).json({ message: 'Sản phẩm gắn kèm phải thuộc về người gửi hoặc người nhận.' });
           }
         }
 
@@ -607,7 +656,9 @@ module.exports = function createMessagesRouter({ io, upload, sendNotification } 
         });
 
         // B1: Quy tắc chống spam cho người bán khi chủ động nhắn người mua
-        if (sellerId && String(sellerId) === senderIdStr) {
+        // C4: áp dụng mỗi khi người gửi là người bán (kể cả khi hội thoại được gán seller khác)
+        const senderIsSeller = senderUser.isSeller === true && senderUser.sellerStatus === 'approved';
+        if ((sellerId && String(sellerId) === senderIdStr) || (senderIsSeller && String(sellerId || '') !== String(receiverId))) {
           const [hasPriorChat, hasSharedOrder] = await Promise.all([
             Message.exists({
               $or: [
@@ -683,9 +734,9 @@ module.exports = function createMessagesRouter({ io, upload, sendNotification } 
         console.error('Lỗi gửi tin nhắn:', err);
         return res.status(500).json({ message: 'Lỗi máy chủ khi lưu tin nhắn' });
       }
-    }
-  );
+  }
 
+  // ---------- Chặn người dùng ----------
   // B6: Chặn / bỏ chặn người dùng nhắn tin
   router.post('/block/:userId', protectStrict, async (req, res) => {
     try {
@@ -718,6 +769,7 @@ module.exports = function createMessagesRouter({ io, upload, sendNotification } 
 
   // --- ALIAS TƯƠNG THÍCH NGƯỢC (DEPRECATED - BỎ QUA USERID TRÊN URL/BODY, CHỈ DÙNG JWT) ---
 
+  // ---------- Endpoint cũ (giữ để tương thích) ----------
   // DEPRECATED: Dùng GET /api/messages/conversations thay thế
   router.get('/conversations/:userId', protectStrict, handleListConversations);
 

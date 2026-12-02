@@ -1,7 +1,11 @@
+// ============================================================================
+// Cụm chức năng: Kênh người bán
+// Thêm/sửa sản phẩm của shop.
+// ============================================================================
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';
-import { useToast } from '../../components/Toast';
+import { useToast } from '../../components/common/Toast';
 
 const CATEGORIES = [
     'Đồ điện tử & Công nghệ',

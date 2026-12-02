@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Quản trị (admin)
+// Model cài đặt hệ thống (một document duy nhất) và GlobalSetting.
+// ============================================================================
 const mongoose = require('mongoose');
 
 const settingsSchema = new mongoose.Schema({

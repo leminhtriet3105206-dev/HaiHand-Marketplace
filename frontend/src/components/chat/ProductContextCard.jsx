@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Tin nhắn & chat hỗ trợ
+// Thẻ sản phẩm đang được hỏi trong cuộc trò chuyện.
+// ============================================================================
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { getImageUrl } from '../../utils/imageUrl';

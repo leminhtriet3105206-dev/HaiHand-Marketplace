@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Ví HaiPay & thanh toán (VNPay)
+// Model giao dịch ví.
+// ============================================================================
 const mongoose = require('mongoose');
 
 const transactionSchema = new mongoose.Schema({

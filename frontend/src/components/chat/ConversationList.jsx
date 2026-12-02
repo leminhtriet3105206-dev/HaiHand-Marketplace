@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Tin nhắn & chat hỗ trợ
+// Danh sách hội thoại.
+// ============================================================================
 import React, { useMemo } from 'react';
 import { getImageUrl } from '../../utils/imageUrl';
 

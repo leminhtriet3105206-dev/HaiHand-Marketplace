@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Quản trị (admin)
+// Trang và API phân tích sản phẩm cho admin (/admin/analytics).
+// ============================================================================
 const express = require('express');
 const mongoose = require('mongoose');
 

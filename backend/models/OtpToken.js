@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Xác thực & tài khoản
+// Model mã OTP.
+// ============================================================================
 const mongoose = require('mongoose');
 
 const otpTokenSchema = new mongoose.Schema({

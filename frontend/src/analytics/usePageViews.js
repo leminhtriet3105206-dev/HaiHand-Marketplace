@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// Hook ghi sự kiện xem trang.
+// ============================================================================
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { track, initTracker, isTrackingAllowed } from './tracker';

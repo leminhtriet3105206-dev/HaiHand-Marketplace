@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Vận chuyển & địa chỉ (GHN)
+// API vận chuyển (/api/shipping): nhà vận chuyển, tỉnh/huyện/xã, tính phí.
+// ============================================================================
 const express = require('express');
 const { protect } = require('../middleware/auth');
 const shipping = require('../services/shipping');

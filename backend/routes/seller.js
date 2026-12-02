@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Kênh người bán
+// API kênh người bán: đăng ký bán, duyệt người bán, dashboard, shop, sản phẩm, đơn hàng, giao GHN, trả lời nhanh, thống kê.
+// ============================================================================
 const express = require('express');
 const { protect, isSeller, isAdmin } = require('../middleware/auth');
 const User = require('../models/User');
@@ -13,7 +17,11 @@ const {
 } = require('../utils/b2c');
 const shippingService = require('../services/shipping');
 const { pickAddressFields, formatAddress, isCompleteAddress } = require('../models/schemas/Address');
-const { trackServerEvent } = require('../analytics/track');
+const { trackServerEvent } = require('../tracking/track');
+const { feePercentFromSetting, orderSellerReceive } = require('../utils/fees');
+const { checkPrice, checkStock } = require('../utils/productInput');
+const { contentChanged, isAutoApproveOn, statusAfterSellerEdit, sellerVisibility } = require('../utils/productModeration');
+const { cancelOrder, transitionOrder, OrderError, ORDER_TRANSITIONS } = require('../services/orderService');
 
 module.exports = function createSellerRouter({ upload, sendNotification, sendAdminNotification, io }) {
   const router = express.Router();
@@ -29,6 +37,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
     }
   };
 
+  // ---------- Đăng ký và duyệt người bán ----------
   router.post('/api/users/apply-seller', protect, async (req, res) => {
     try {
       const user = await User.findById(req.user._id);
@@ -171,6 +180,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
     }
   });
 
+  // ---------- Dashboard và thông tin shop ----------
   router.get('/api/seller/dashboard', protect, isSeller, async (req, res) => {
     try {
       const sellerId = req.user._id;
@@ -186,14 +196,13 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
         Message.distinct('receiver', { sellerId, sender: sellerId, receiver: { $ne: sellerId } }).catch(() => [])
       ]);
 
-      const rawRate = setting?.platformFeePercentage ?? setting?.commissionRate ?? 5;
-      const commissionRate = Number.isFinite(Number(rawRate)) ? Number(rawRate) : 5;
-      const sellerShare = Math.max(0, 1 - commissionRate / 100);
+      const commissionRate = feePercentFromSetting(setting);
 
       const pending = orders.filter((o) => canonicalStatus(o.status) === 'Pending').length;
       const processing = orders.filter((o) => ['Processing', 'Shipped', 'Delivered'].includes(canonicalStatus(o.status))).length;
       const completed = orders.filter((o) => canonicalStatus(o.status) === 'Completed');
-      const revenue = completed.reduce((sum, o) => sum + (o.totalPrice || 0) * sellerShare, 0);
+      // B9: doanh thu người bán = snapshot sellerReceive của từng đơn
+      const revenue = completed.reduce((sum, o) => sum + orderSellerReceive(o), 0);
       const totalSales = completed.reduce((sum, o) => sum + (o.totalPrice || 0), 0);
 
       const repliedSet = new Set(repliedBuyers.map((id) => String(id)));
@@ -271,6 +280,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
     }
   });
 
+  // ---------- Sản phẩm của shop ----------
   router.get('/api/seller/products', protect, isSeller, async (req, res) => {
     try {
       const products = await Post.find({
@@ -296,7 +306,12 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
         try { parsedDetails = typeof details === 'string' ? JSON.parse(details) : details; } catch (e) { parsedDetails = {}; }
       }
 
-      const stock = Number(stockQuantity != null ? stockQuantity : quantity) || 0;
+      // B7: giá nguyên >= 1.000đ, tồn kho nguyên >= 0
+      const priceCheck = checkPrice(price, { required: true });
+      if (priceCheck.error) return res.status(400).json({ message: priceCheck.error });
+      const stockCheck = checkStock(stockQuantity != null ? stockQuantity : quantity);
+      if (stockCheck.error) return res.status(400).json({ message: stockCheck.error });
+      const stock = stockCheck.value ?? 0;
 
       // Check Auto-Approve setting from GlobalSetting
       let isAutoApprove = false;
@@ -306,13 +321,15 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
         isAutoApprove = setting && setting.autoApprovePosts === true;
       } catch (e) {}
 
-      const postStatus = stock <= 0 ? 'out_of_stock' : (status === 'inactive' ? 'inactive' : (isAutoApprove ? 'active' : 'pending'));
+      // B2: chưa bật tự duyệt -> luôn 'pending' (kể cả tồn kho 0) để không lách kiểm duyệt
+      let postStatus = 'pending';
+      if (isAutoApprove) postStatus = status === 'inactive' ? 'inactive' : (stock <= 0 ? 'out_of_stock' : 'active');
 
       const product = new Post({
         name: displayName,
         title: displayName,
         sku: sku || '',
-        price: Number(price),
+        price: priceCheck.value,
         originalPrice: Number(originalPrice) || 0,
         stockQuantity: stock,
         quantity: stock,
@@ -325,7 +342,8 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
         author: req.user._id,
         variants: parseVariants(variants),
         details: parsedDetails,
-        status: postStatus
+        status: postStatus,
+        sellerHidden: postStatus === 'inactive'
       });
       await product.save();
 
@@ -384,7 +402,20 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
         return res.status(403).json({ message: 'Không phải sản phẩm của Shop bạn' });
       }
 
-      const fields = ['name', 'title', 'sku', 'price', 'originalPrice', 'stockQuantity', 'quantity', 'category', 'location', 'description', 'condition', 'status'];
+      // B7: kiểm giá / tồn kho trước khi ghi
+      const priceCheck = checkPrice(req.body.price);
+      if (priceCheck.error) return res.status(400).json({ message: priceCheck.error });
+      const stockCheck = checkStock(req.body.stockQuantity != null ? req.body.stockQuantity : req.body.quantity);
+      if (stockCheck.error) return res.status(400).json({ message: stockCheck.error });
+      if (priceCheck.value !== undefined) req.body.price = priceCheck.value;
+      if (stockCheck.value !== undefined) {
+        req.body.stockQuantity = stockCheck.value;
+        req.body.quantity = stockCheck.value;
+      }
+
+      // B8: người bán không được ghi 'status' trực tiếp
+      const changedContent = contentChanged(req.body, req.files);
+      const fields = ['name', 'title', 'sku', 'price', 'originalPrice', 'stockQuantity', 'quantity', 'category', 'location', 'description', 'condition'];
       fields.forEach((key) => {
         if (req.body[key] !== undefined) product[key] = req.body[key];
       });
@@ -401,10 +432,18 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       if (req.files && req.files.length > 0) {
         product.images = req.files.map((file) => file.path || file.filename);
       }
-      if (Number(product.stockQuantity) <= 0) product.status = 'out_of_stock';
+      // B8: sửa nội dung sản phẩm đã duyệt khi tắt tự duyệt -> chờ duyệt lại; nhập hàng -> mở bán lại
+      const autoApprove = await isAutoApproveOn();
+      const next = statusAfterSellerEdit(product, { changedContent, stock: product.stockQuantity, autoApprove });
+      const wasPending = product.status === 'pending';
+      product.status = next.status;
+      product.sellerHidden = next.sellerHidden;
       await product.save();
       await refreshProductSearch(product, Boolean(req.files?.length));
-      res.json({ message: 'Đã cập nhật sản phẩm', product });
+      if (next.status === 'pending' && !wasPending && typeof sendAdminNotification === 'function') {
+        try { await sendAdminNotification('Tin đăng cần duyệt lại', 'Một sản phẩm đã duyệt vừa được người bán sửa nội dung.', '/posts', 'PRODUCT'); } catch (e) { /* bỏ qua */ }
+      }
+      res.json({ message: next.status === 'pending' && !wasPending ? 'Đã cập nhật, sản phẩm chờ Admin duyệt lại' : 'Đã cập nhật sản phẩm', product });
     } catch (error) {
       res.status(500).json({ message: 'Lỗi cập nhật sản phẩm' });
     }
@@ -417,7 +456,11 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       if (productOwnerId(product) !== req.user._id.toString()) {
         return res.status(403).json({ message: 'Không phải sản phẩm của Shop bạn' });
       }
-      product.status = 'inactive';
+      // B8: "xóa" của người bán = tạm ẩn, chỉ áp cho sản phẩm đã duyệt
+      const next = sellerVisibility(product, false);
+      if (next.error) return res.status(400).json({ message: next.error });
+      product.status = next.status;
+      product.sellerHidden = next.sellerHidden;
       await product.save();
       res.json({ message: 'Đã ẩn sản phẩm', product });
     } catch (error) {
@@ -425,6 +468,30 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
     }
   });
 
+  /**
+   * B8: PATCH /api/seller/products/:id/visibility { visible: true|false }
+   * Ẩn / mở bán lại sản phẩm đã duyệt (không áp cho sản phẩm chờ duyệt hoặc bị Admin ẩn).
+   */
+  router.patch('/api/seller/products/:id/visibility', protect, isSeller, async (req, res) => {
+    try {
+      const product = await Post.findById(req.params.id);
+      if (!product) return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
+      if (productOwnerId(product) !== req.user._id.toString()) {
+        return res.status(403).json({ message: 'Không phải sản phẩm của Shop bạn' });
+      }
+      const visible = req.body && (req.body.visible === true || req.body.visible === 'true');
+      const next = sellerVisibility(product, visible);
+      if (next.error) return res.status(400).json({ message: next.error });
+      product.status = next.status;
+      product.sellerHidden = next.sellerHidden;
+      await product.save();
+      res.json({ message: visible ? 'Đã mở bán lại sản phẩm' : 'Đã ẩn sản phẩm', product });
+    } catch (error) {
+      res.status(500).json({ message: 'Lỗi cập nhật hiển thị sản phẩm' });
+    }
+  });
+
+  // ---------- Đơn hàng và giao hàng GHN ----------
   router.get('/api/seller/orders', protect, isSeller, async (req, res) => {
     try {
       const orders = await Order.find({
@@ -470,65 +537,59 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       const shippingCode = req.body.shippingCode;
       const shippingCarrier = req.body.shippingCarrier;
 
-      const allowed = {
-        Pending: ['Processing', 'Cancelled'],
-        Processing: ['Shipped', 'Cancelled'],
-        Shipped: ['Delivered'],
-        Delivered: ['Completed']
-      };
-
-      if (!allowed[current] || !allowed[current].includes(next)) {
-        return res.status(400).json({ message: `Không thể chuyển từ ${current} sang ${next}` });
+      // B3: hủy đơn đi qua orderService.cancelOrder (hoàn tiền escrow 1 lần, trả kho khi đã trừ)
+      if (next === 'Cancelled') {
+        try {
+          const result = await cancelOrder(order._id, { by: { role: 'seller', userId: req.user._id }, reason: req.body.cancelReason });
+          trackServerEvent('order_cancelled', { userId: orderBuyerId(order), props: { orderId: order._id, by: 'seller' } });
+          return res.json({ message: 'Đã hủy đơn hàng', order: result.order, refunded: result.refunded });
+        } catch (err) {
+          if (err instanceof OrderError) return res.status(err.status).json({ message: err.message, code: err.code });
+          throw err;
+        }
       }
 
-      if (next === 'Cancelled' && ['Shipped', 'Delivered', 'Completed'].includes(current)) {
-        return res.status(400).json({ message: 'Không thể hủy đơn đang giao / đã hoàn tất' });
+      // B4: người bán chỉ được chuẩn bị hàng (Processing) và giao cho vận chuyển (Shipped).
+      // Delivered do webhook GHN / người mua xác nhận; Completed do người mua bấm "Đã nhận hàng".
+      if (!['Processing', 'Shipped'].includes(next)) {
+        return res.status(400).json({ message: `Người bán không thể chuyển đơn sang ${next}` });
+      }
+      if (!ORDER_TRANSITIONS[current] || !ORDER_TRANSITIONS[current].includes(next)) {
+        return res.status(400).json({ message: `Không thể chuyển từ ${current} sang ${next}` });
+      }
+      if (next === 'Processing' && order.paymentMethod !== 'COD' && order.paymentStatus !== 'escrow') {
+        return res.status(400).json({ message: 'Đơn hàng chưa được thanh toán thành công, chưa thể chuẩn bị hàng' });
       }
 
       // If transitioning to Shipped or Processing and order does not have a carrier shipment yet,
       // invoke shipping service (GHN or configured carrier) to register shipment with carrier API
+      const set = {};
       if ((next === 'Shipped' || next === 'Processing') && (!order.shippingCode || !order.shipment?.trackingCode)) {
         try {
           const shipmentResult = await shippingService.createShipmentForOrder(order);
           if (shipmentResult) {
-            order.shipment = shipmentResult;
-            order.shippingCode = shipmentResult.trackingCode || shippingCode || order.shippingCode;
-            order.shippingCarrier = shipmentResult.carrier || shippingCarrier || order.shippingCarrier;
+            set.shipment = shipmentResult;
+            set.shippingCode = shipmentResult.trackingCode || shippingCode || order.shippingCode;
+            set.shippingCarrier = shipmentResult.carrier || shippingCarrier || order.shippingCarrier;
           }
         } catch (shipErr) {
           console.warn('⚠️ [Shipping] Error creating carrier shipment during status update:', shipErr.message);
-          if (shippingCode) order.shippingCode = shippingCode;
-          if (shippingCarrier) order.shippingCarrier = shippingCarrier;
+          if (shippingCode) set.shippingCode = shippingCode;
+          if (shippingCarrier) set.shippingCarrier = shippingCarrier;
         }
       }
+      if (shippingCode && !order.shippingCode && !set.shippingCode) set.shippingCode = shippingCode;
+      if (shippingCarrier && !order.shippingCarrier && !set.shippingCarrier) set.shippingCarrier = shippingCarrier;
 
-      order.status = next;
-      if (shippingCode && !order.shippingCode) order.shippingCode = shippingCode;
-      if (shippingCarrier && !order.shippingCarrier) order.shippingCarrier = shippingCarrier;
-      if (next === 'Delivered') order.deliveredAt = new Date();
-      if (next === 'Completed') order.completedAt = new Date();
-      if (next === 'Cancelled') {
-        order.cancelledAt = new Date();
-        order.cancelReason = req.body.cancelReason || '';
-        trackServerEvent('order_cancelled', {
-          userId: orderBuyerId(order),
-          props: { orderId: order._id, by: 'seller' }
-        });
-      }
-      await order.save();
-
-      const buyerId = orderBuyerId(order);
-      if (sendNotification && buyerId) {
-        await sendNotification(
-          buyerId,
-          'Cập nhật đơn hàng',
-          `Đơn #${order._id.toString().slice(-6).toUpperCase()} đã chuyển sang ${next}.`,
-          'ORDER',
-          '/profile?tab=orders_buy'
-        );
+      let updated;
+      try {
+        updated = await transitionOrder(order._id, next, { role: 'seller', userId: req.user._id }, { set });
+      } catch (err) {
+        if (err instanceof OrderError) return res.status(err.status).json({ message: err.message, code: err.code });
+        throw err;
       }
 
-      res.json({ message: 'Đã cập nhật đơn hàng', order });
+      res.json({ message: 'Đã cập nhật đơn hàng', order: updated });
     } catch (error) {
       res.status(500).json({ message: 'Lỗi cập nhật đơn hàng: ' + error.message });
     }
@@ -575,18 +636,28 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       // Call shipping service to create shipment (GHN or Mock)
       const shipmentResult = await shippingService.createShipmentForOrder(order);
 
-      order.shipment = shipmentResult;
-      order.shippingCode = shipmentResult.trackingCode || '';
-      order.shippingCarrier = shipmentResult.carrier || 'Giao Hàng Nhanh';
-      order.status = 'Processing'; // Đang chuẩn bị hàng
-      await order.save();
+      // B4: chuyển Processing qua transitionOrder (cổng nguyên tử Pending + đã thanh toán / COD)
+      let updated;
+      try {
+        updated = await transitionOrder(order._id, 'Processing', { role: 'seller', userId: req.user._id }, {
+          silent: true,
+          set: {
+            shipment: shipmentResult,
+            shippingCode: shipmentResult.trackingCode || '',
+            shippingCarrier: shipmentResult.carrier || 'Giao Hàng Nhanh'
+          }
+        });
+      } catch (err) {
+        if (err instanceof OrderError) return res.status(err.status).json({ message: err.message, code: err.code });
+        throw err;
+      }
 
-      const buyerId = orderBuyerId(order);
+      const buyerId = orderBuyerId(updated);
       if (sendNotification && buyerId) {
         await sendNotification(
           buyerId,
           '📦 Shop đang chuẩn bị hàng',
-          `Đơn hàng #${order._id.toString().slice(-6).toUpperCase()} đã được Shop chuẩn bị với mã vận đơn ${order.shippingCode} (${order.shippingCarrier}).`,
+          `Đơn hàng #${updated._id.toString().slice(-6).toUpperCase()} đã được Shop chuẩn bị với mã vận đơn ${updated.shippingCode} (${updated.shippingCarrier}).`,
           'ORDER',
           '/profile?tab=orders_buy'
         );
@@ -595,9 +666,9 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       return res.status(200).json({
         success: true,
         message: '🎉 Chuẩn bị hàng thành công! Đã tạo mã vận đơn từ hãng vận chuyển.',
-        trackingCode: order.shippingCode,
-        carrier: order.shippingCarrier,
-        order
+        trackingCode: updated.shippingCode,
+        carrier: updated.shippingCarrier,
+        order: updated
       });
     } catch (error) {
       console.error('Prepare order error:', error);
@@ -614,6 +685,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
   const shippingController = require('../controllers/shippingController');
   router.post('/api/seller/orders/:orderId/ship', protect, isSeller, shippingController.createShipmentGHN);
 
+  // ---------- Thông tin người mua ----------
   /**
    * B3: GET /api/seller/buyers/:buyerId/summary
    * Trả thông tin tóm tắt người mua có quan hệ (hội thoại hoặc đơn hàng) với shop.
@@ -713,6 +785,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
     { title: 'Cảm ơn', content: 'Cảm ơn bạn đã quan tâm!' }
   ];
 
+  // ---------- Trả lời nhanh ----------
   router.get('/api/seller/quick-replies', protect, isSeller, async (req, res) => {
     try {
       const seller = await User.findById(req.user._id).select('shopInfo.quickReplies').lean();
@@ -808,6 +881,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
     }
   });
 
+  // ---------- Thống kê ----------
   // --- PHASE 6: SELLER PRODUCT ANALYTICS ---
   router.get('/api/seller/analytics', protect, isSeller, async (req, res) => {
     try {

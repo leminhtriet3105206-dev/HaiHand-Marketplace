@@ -2,6 +2,7 @@ import argparse
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional
+import pandas as pd
 import pytz
 
 from .config import load_config
@@ -39,6 +40,38 @@ def parse_since(since_str: str) -> datetime:
         return now - timedelta(days=30)
 
 
+# C7: job theo ngày đọc đúng --since; job theo cửa sổ (7/30/90 ngày, cohort, heatmap, related, RFM)
+# luôn đọc ít nhất 90 ngày để không bị tính thiếu khi lịch chạy dùng --since 2d.
+DAILY_JOBS = {"daily_metrics", "funnel", "search_insights"}
+WINDOW_JOBS = {"rfm_segments", "cohorts", "product_performance", "heatmap", "related_products"}
+MIN_WINDOW_DAYS = 90
+# Collection dạng "ảnh chụp" -> thay thế toàn bộ mỗi lần chạy (xóa rồi chèn), không để sót dòng cũ
+SNAPSHOT_COLLECTIONS = {
+    "analytics_segments", "analytics_cluster_profiles", "analytics_cohorts",
+    "analytics_products_summary", "analytics_heatmap", "analytics_related_products",
+}
+
+
+def replace_records(write_db: Any, collection_name: str, records: List[dict], indexes=None, scope: Optional[dict] = None) -> int:
+    col = write_db[collection_name]
+    for idx_spec in indexes or []:
+        try:
+            col.create_index(idx_spec)
+        except Exception:
+            pass
+    col.delete_many(scope or {})
+    if not records:
+        return 0
+    col.insert_many([dict(r) for r in records])
+    return len(records)
+
+
+def _write(write_db, collection_name, records, key_fields, indexes=None, scope=None) -> int:
+    if collection_name in SNAPSHOT_COLLECTIONS:
+        return replace_records(write_db, collection_name, records, indexes=indexes, scope=scope)
+    return upsert_records(write_db, collection_name, records, key_fields, indexes=indexes)
+
+
 def run_jobs(
     read_db: Any,
     write_db: Any,
@@ -61,14 +94,25 @@ def run_jobs(
     ]
     selected = all_jobs if "all" in job_names else [j for j in job_names if j in all_jobs]
 
-    df_events = read_events_df(read_db, since, until, include_synthetic=include_synthetic)
+    window_since = since
+    if any(j in WINDOW_JOBS for j in selected):
+        window_since = min(since, until - timedelta(days=MIN_WINDOW_DAYS))
+    df_events = read_events_df(read_db, window_since, until, include_synthetic=include_synthetic)
     has_synthetic = bool(
         not df_events.empty
         and "synthetic" in df_events.columns
         and df_events["synthetic"].fillna(False).astype(bool).any()
     )
-    df_sessions = build_sessions(df_events, tz_name=tz_name)
+    df_window_sessions = build_sessions(df_events, tz_name=tz_name)
     rows_read = len(df_events)
+    # Job theo ngày chỉ dùng các phiên trong khoảng --since yêu cầu
+    if df_window_sessions is not None and not df_window_sessions.empty and window_since < since:
+        since_ts = pd.Timestamp(since)
+        since_ts = since_ts.tz_localize("UTC") if since_ts.tzinfo is None else since_ts.tz_convert("UTC")
+        session_start = df_window_sessions.groupby("effective_session_id")["ts_utc"].transform("min")
+        df_daily_sessions = df_window_sessions.loc[session_start >= since_ts].copy()
+    else:
+        df_daily_sessions = df_window_sessions
 
     df_orders = None
     df_posts = None
@@ -89,7 +133,7 @@ def run_jobs(
         err_msg = None
         try:
             if job == "daily_metrics":
-                recs = daily_metrics.compute(df_sessions, has_synthetic=has_synthetic)
+                recs = daily_metrics.compute(df_daily_sessions, has_synthetic=has_synthetic)
                 written = upsert_records(
                     write_db,
                     "analytics_daily",
@@ -98,7 +142,7 @@ def run_jobs(
                     indexes=[[("date", -1), ("dimension", 1), ("key", 1)]],
                 )
             elif job == "funnel":
-                recs = funnel.compute(df_sessions, has_synthetic=has_synthetic)
+                recs = funnel.compute(df_daily_sessions, has_synthetic=has_synthetic)
                 written = upsert_records(
                     write_db,
                     "analytics_funnel",
@@ -108,19 +152,19 @@ def run_jobs(
                 )
             elif job == "rfm_segments":
                 segs, profiles = rfm_segments.compute(
-                    df_sessions,
+                    df_window_sessions,
                     df_orders,
                     has_synthetic=has_synthetic,
                     seed_rfm_from_events=seed_rfm_from_events,
                 )
-                w1 = upsert_records(
+                w1 = _write(
                     write_db,
                     "analytics_segments",
                     segs,
                     ["userId"],
                     indexes=[[("rfm_label", 1)], [("cluster", 1)], [("monetary", -1)]],
                 )
-                w2 = upsert_records(
+                w2 = _write(
                     write_db,
                     "analytics_cluster_profiles",
                     profiles,
@@ -129,8 +173,8 @@ def run_jobs(
                 )
                 written = w1 + w2
             elif job == "cohorts":
-                recs = cohorts.compute(df_sessions, has_synthetic=has_synthetic)
-                written = upsert_records(
+                recs = cohorts.compute(df_window_sessions, has_synthetic=has_synthetic)
+                written = _write(
                     write_db,
                     "analytics_cohorts",
                     recs,
@@ -139,7 +183,7 @@ def run_jobs(
                 )
             elif job == "product_performance":
                 daily_recs, sum_recs = product_performance.compute(
-                    df_sessions, df_posts, df_orders, has_synthetic=has_synthetic
+                    df_window_sessions, df_posts, df_orders, has_synthetic=has_synthetic
                 )
                 w1 = upsert_records(
                     write_db,
@@ -148,7 +192,7 @@ def run_jobs(
                     ["date", "productId"],
                     indexes=[[("date", -1), ("productId", 1)], [("sellerId", 1), ("date", -1)]],
                 )
-                w2 = upsert_records(
+                w2 = _write(
                     write_db,
                     "analytics_products_summary",
                     sum_recs,
@@ -157,7 +201,7 @@ def run_jobs(
                 )
                 written = w1 + w2
             elif job == "search_insights":
-                recs = search_insights.compute(df_sessions, has_synthetic=has_synthetic)
+                recs = search_insights.compute(df_daily_sessions, has_synthetic=has_synthetic)
                 written = upsert_records(
                     write_db,
                     "analytics_search",
@@ -166,17 +210,22 @@ def run_jobs(
                     indexes=[[("date", -1), ("count", -1)]],
                 )
             elif job == "heatmap":
-                recs = heatmap.compute(df_sessions, period="30d", has_synthetic=has_synthetic)
-                written = upsert_records(
+                # heatmap gắn nhãn "30d" -> chỉ lấy 30 ngày gần nhất
+                hm = df_window_sessions
+                if hm is not None and not hm.empty:
+                    hm = hm.loc[hm["ts_utc"] >= pd.Timestamp(until - timedelta(days=30)).tz_convert("UTC")]
+                recs = heatmap.compute(hm, period="30d", has_synthetic=has_synthetic)
+                written = _write(
                     write_db,
                     "analytics_heatmap",
                     recs,
                     ["weekday", "hour", "period"],
                     indexes=[[("period", 1), ("weekday", 1), ("hour", 1)]],
+                    scope={"period": "30d"},
                 )
             elif job == "related_products":
-                recs = related_products.compute(df_sessions, has_synthetic=has_synthetic)
-                written = upsert_records(
+                recs = related_products.compute(df_window_sessions, has_synthetic=has_synthetic)
+                written = _write(
                     write_db,
                     "analytics_related_products",
                     recs,
@@ -190,7 +239,7 @@ def run_jobs(
         log_analytics_run(
             write_db,
             job=job,
-            since=since,
+            since=window_since if job in WINDOW_JOBS else since,
             until=until,
             rows_read=rows_read,
             rows_written=written,

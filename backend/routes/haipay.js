@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Ví HaiPay & thanh toán (VNPay)
+// API ví HaiPay (/api/haipay): OTP, đăng ký, đăng nhập, xác minh Firebase, trạng thái, thông tin ví.
+// ============================================================================
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -5,6 +9,8 @@ const User = require('../models/User');
 const Transaction = require('../models/Transaction');
 const { createAndSaveOtp, verifyOtp } = require('../utils/otpService');
 const { JWT_SECRET, sanitizeUser } = require('../utils/b2c');
+const { isFirebaseConfigured, verifyFirebaseIdToken } = require('../utils/firebaseAdmin');
+const { protectStrict } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -20,10 +26,16 @@ const requireWalletAuth = async (req, res, next) => {
 
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, JWT_SECRET);
+    if (decoded.type === 'refresh') {
+      return res.status(401).json({ message: 'Phiên làm việc của Ví đã hết hạn hoặc không hợp lệ' });
+    }
     const user = await User.findById(decoded.id);
 
     if (!user) {
       return res.status(404).json({ message: 'Không tìm thấy người dùng' });
+    }
+    if (user.isDeleted || user.isBanned || user.status === 'locked') {
+      return res.status(403).json({ message: 'Tài khoản của bạn đã bị khóa' });
     }
 
     req.walletUser = user;
@@ -33,6 +45,7 @@ const requireWalletAuth = async (req, res, next) => {
   }
 };
 
+// ---------- Tài khoản ví: OTP, đăng ký, đăng nhập ----------
 /**
  * POST /api/haipay/send-otp
  * Generates and dispatches OTP
@@ -95,7 +108,7 @@ router.post('/register', async (req, res) => {
     }
 
     // 2. Check if user already exists
-    let user = await User.findOne({ email: cleanEmail });
+    let user = await User.findOne({ email: cleanEmail }).select('+password');
 
     if (user) {
       // Enforce password verification for existing account to prevent unauthorized wallet hijacking
@@ -147,7 +160,9 @@ router.post('/register', async (req, res) => {
         id: user._id,
         email: user.email,
         isWalletActive: true,
-        sessionType: 'HAIPAY_WALLET'
+        sessionType: 'HAIPAY_WALLET',
+        aud: 'haipay',
+        tv: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0 // C6
       },
       JWT_SECRET,
       { expiresIn: '7d' }
@@ -180,7 +195,7 @@ router.post('/login', async (req, res) => {
     const cleanIdentifier = identifier.trim().toLowerCase();
     const user = await User.findOne({
       $or: [{ email: cleanIdentifier }, { phone: cleanIdentifier }, { walletPhone: cleanIdentifier }]
-    });
+    }).select('+password');
 
     if (!user) {
       return res.status(404).json({ message: 'Tài khoản không tồn tại trong hệ thống' });
@@ -232,7 +247,9 @@ router.post('/login', async (req, res) => {
         id: user._id,
         email: user.email,
         isWalletActive: true,
-        sessionType: 'HAIPAY_WALLET'
+        sessionType: 'HAIPAY_WALLET',
+        aud: 'haipay',
+        tv: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0 // C6
       },
       JWT_SECRET,
       { expiresIn: '7d' }
@@ -256,10 +273,30 @@ router.post('/login', async (req, res) => {
  */
 router.post('/verify-firebase', async (req, res) => {
   try {
-    const { phoneNumber, firebaseUid, fullName, email } = req.body;
-
-    if (!phoneNumber || !phoneNumber.trim()) {
-      return res.status(400).json({ message: 'Thiếu số điện thoại được xác thực từ Firebase' });
+    // A4: số điện thoại và uid chỉ lấy từ Firebase ID token đã được server xác minh,
+    // không tin phoneNumber/firebaseUid do client gửi lên.
+    const { idToken } = req.body || {};
+    const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email : '';
+    if (!isFirebaseConfigured()) {
+      return res.status(503).json({ message: 'Đăng nhập bằng SMS tạm thời chưa khả dụng (máy chủ chưa cấu hình Firebase).' });
+    }
+    if (typeof idToken !== 'string' || !idToken.trim()) {
+      return res.status(401).json({ message: 'Thiếu mã xác thực Firebase' });
+    }
+    let verified;
+    try {
+      verified = await verifyFirebaseIdToken(idToken.trim());
+    } catch (verifyErr) {
+      if (verifyErr.code === 'FIREBASE_NOT_CONFIGURED') {
+        return res.status(503).json({ message: 'Đăng nhập bằng SMS tạm thời chưa khả dụng (máy chủ chưa cấu hình Firebase).' });
+      }
+      return res.status(401).json({ message: 'Mã xác thực Firebase không hợp lệ hoặc đã hết hạn' });
+    }
+    const phoneNumber = verified && typeof verified.phone_number === 'string' ? verified.phone_number : '';
+    const firebaseUid = verified && verified.uid ? String(verified.uid) : '';
+    if (!phoneNumber || !firebaseUid) {
+      return res.status(401).json({ message: 'Tài khoản Firebase chưa xác thực số điện thoại' });
     }
 
     const cleanRawPhone = phoneNumber.trim();
@@ -332,7 +369,9 @@ router.post('/verify-firebase', async (req, res) => {
         email: user.email,
         phone: user.phone || user.walletPhone,
         isWalletActive: true,
-        sessionType: 'HAIPAY_WALLET'
+        sessionType: 'HAIPAY_WALLET',
+        aud: 'haipay',
+        tv: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0 // C6
       },
       JWT_SECRET,
       { expiresIn: '7d' }
@@ -347,6 +386,24 @@ router.post('/verify-firebase', async (req, res) => {
   } catch (error) {
     console.error('Firebase Auth Verification Error:', error);
     return res.status(500).json({ message: 'Lỗi đồng bộ Firebase với máy chủ: ' + error.message });
+  }
+});
+
+// ---------- Thông tin ví ----------
+/**
+ * B10: GET /api/haipay/status
+ * Trạng thái ví cho trang thanh toán (đăng nhập tài khoản HaiHand, không dùng token ví).
+ */
+router.get('/status', protectStrict, async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select('walletBalance isWalletActive');
+    if (!user) return res.status(404).json({ message: 'Không tìm thấy người dùng' });
+    return res.status(200).json({
+      isWalletActive: !!user.isWalletActive,
+      walletBalance: Math.round(Number(user.walletBalance) || 0)
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Lỗi lấy trạng thái ví' });
   }
 });
 

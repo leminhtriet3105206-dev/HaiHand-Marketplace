@@ -6,7 +6,7 @@ import { useSession } from '../auth/SessionContext';
 import { Button, Field, Notice, Screen } from '../components/ui';
 
 export default function ChangePasswordScreen() {
-  const { user, token } = useSession();
+  const { user, token, replaceToken } = useSession();
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -19,7 +19,8 @@ export default function ChangePasswordScreen() {
     if (newPassword !== confirm) return setError('Hai mật khẩu chưa khớp.');
     setBusy(true); setError(''); setMessage('');
     try {
-      await request(`/api/users/change-password/${user._id}`, { method: 'PUT', token: token || undefined, body: { oldPassword, newPassword } });
+      const result = await request<{ token?: string }>(`/api/users/change-password/${user._id}`, { method: 'PUT', token: token || undefined, body: { oldPassword, newPassword } });
+      if (result && result.token) await replaceToken(result.token);
       setOldPassword(''); setNewPassword(''); setConfirm(''); setMessage('Đổi mật khẩu thành công.');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Không đổi được mật khẩu.'); }
     finally { setBusy(false); }

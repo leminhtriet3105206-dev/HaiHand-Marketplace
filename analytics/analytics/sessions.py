@@ -1,7 +1,36 @@
+import re
+
 import pandas as pd
 
 
 SESSION_GAP_SECONDS = 30 * 60
+KNOWN_SOURCES = ("google", "facebook", "zalo")
+_SOURCE_ALIASES = {"fb": "facebook", "fb.me": "facebook", "m.me": "facebook", "messenger": "facebook", "instagram": "facebook"}
+
+
+def normalize_source(raw) -> str:
+    """C7: chuẩn hóa nguồn về đúng bộ lọc admin: direct | google | facebook | zalo | other.
+    `https://www.google.com/search?q=..` -> google, `l.facebook.com` -> facebook, rỗng -> direct."""
+    if raw is None:
+        return "direct"
+    try:
+        if pd.isna(raw):
+            return "direct"
+    except (TypeError, ValueError):
+        pass
+    s = str(raw).strip().lower()
+    if not s or s in ("direct", "none", "null", "(direct)"):
+        return "direct"
+    host = re.sub(r"^[a-z]+://", "", s).split("/")[0].split("?")[0].split(":")[0]
+    host = re.sub(r"^(www|m|l|lm|mobile)\.", "", host)
+    if host in _SOURCE_ALIASES:
+        return _SOURCE_ALIASES[host]
+    for name in KNOWN_SOURCES:
+        if host == name or host.startswith(name + ".") or ("." + name + ".") in ("." + host + "."):
+            return name
+    if host in ("fb.com", "fb.me"):
+        return "facebook"
+    return "other"
 
 
 def build_sessions(df_events: pd.DataFrame, tz_name: str = "Asia/Ho_Chi_Minh") -> pd.DataFrame:
@@ -69,6 +98,20 @@ def build_sessions(df_events: pd.DataFrame, tz_name: str = "Asia/Ho_Chi_Minh") -
         )
     else:
         df["effective_session_id"] = raw_sid
+
+    # C7: thiết bị / nguồn gán cho CẢ phiên theo sự kiện client đầu tiên
+    # (sự kiện server như payment_success có device 'other', area 'server' -> không dùng để gán).
+    df["source"] = df["source"].apply(normalize_source)
+    is_client = df["area"].astype(str) != "server"
+    first_client = (
+        df.loc[is_client]
+        .sort_values("ts_utc")
+        .groupby("effective_session_id")[["device", "source"]]
+        .first()
+    )
+    if not first_client.empty:
+        df["device"] = df["effective_session_id"].map(first_client["device"]).fillna(df["device"])
+        df["source"] = df["effective_session_id"].map(first_client["source"]).fillna(df["source"])
 
     df["actor_id"] = df.apply(
         lambda r: f"u:{r['userId']}" if pd.notna(r.get("userId")) and str(r.get("userId")) not in ("", "None", "nan")

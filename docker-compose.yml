@@ -55,27 +55,6 @@ services:
     networks:
       - haihand-network
 
-  admin:
-    build:
-      context: ./admin
-      dockerfile: Dockerfile
-    container_name: haihand-admin
-    restart: unless-stopped
-    ports:
-      - "4001:4001"
-    env_file:
-      - path: ./backend/.env
-        required: false
-    environment:
-      - PORT=4001
-      - HOST=0.0.0.0
-      - WDS_SOCKET_PORT=0
-      - NODE_ENV=development
-    depends_on:
-      - backend
-    networks:
-      - haihand-network
-
   analytics:
     build:
       context: ./analytics
@@ -85,10 +64,17 @@ services:
       - analytics
     restart: unless-stopped
     env_file:
+      - path: ./backend/.env
+        required: false
       - path: ./analytics/.env
         required: false
     environment:
       TZ: Asia/Ho_Chi_Minh
+      # C7: trong container, "localhost" của MONGO_URI được đổi sang host này (Mongo chạy trên máy host
+      # hoặc tên service Mongo trong mạng compose). Xem analytics/README.md.
+      ANALYTICS_DOCKER_MONGO_HOST: ${ANALYTICS_DOCKER_MONGO_HOST:-host.docker.internal}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - haihand-network
 

@@ -1,10 +1,14 @@
+// ============================================================================
+// Cụm chức năng: Đặt hàng & đơn hàng
+// Thanh toán: địa chỉ, phí ship, phương thức (COD, VNPay, HaiPay), đặt hàng.
+// ============================================================================
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';
 import { track as trackAnalytics } from '../../analytics/tracker';
-import { AppHeader } from '../../components/AppHeader';
-import { AppFooter } from '../../components/AppFooter';
-import { useToast } from '../../components/Toast';
+import { AppHeader } from '../../components/layout/AppHeader';
+import { AppFooter } from '../../components/layout/AppFooter';
+import { useToast } from '../../components/common/Toast';
 
 export default function CheckoutPage() {
   const location = useLocation();

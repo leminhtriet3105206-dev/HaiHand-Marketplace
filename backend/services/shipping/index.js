@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Vận chuyển & địa chỉ (GHN)
+// Chọn nhà vận chuyển (GHN hoặc mock) theo SHIPPING_PROVIDER.
+// ============================================================================
 /**
  * Shipping service facade.
  * Chooses provider by SHIPPING_PROVIDER env (`ghn` | `mock`). Falls back to mock
@@ -151,6 +155,15 @@ async function createShipmentForOrder(order) {
   }
 }
 
+/** B3: hủy vận đơn của đơn hàng (best-effort, chỉ GHN có API hủy). */
+async function cancelShipmentForOrder(order) {
+  const code = (order.shipment && order.shipment.trackingCode) || order.trackingCode || order.shippingCode;
+  const providerName = (order.shipment && order.shipment.provider) || '';
+  if (!code || providerName === mock.NAME || !ghn.isConfigured()) return false;
+  await ghn.cancelShipment(code);
+  return true;
+}
+
 module.exports = {
   provider,
   ShippingError,
@@ -158,6 +171,7 @@ module.exports = {
   resolvePackage,
   quotePackage,
   createShipmentForOrder,
+  cancelShipmentForOrder,
   formatAddress,
   getProvinces: () => provider().getProvinces(),
   getDistricts: (id) => provider().getDistricts(id),

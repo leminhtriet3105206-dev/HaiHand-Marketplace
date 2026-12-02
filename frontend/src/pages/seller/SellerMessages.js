@@ -1,9 +1,13 @@
+// ============================================================================
+// Cụm chức năng: Kênh người bán
+// Tin nhắn với khách của shop.
+// ============================================================================
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../../components/Toast';
-import { useConfirm } from '../../components/ConfirmModal';
+import { useToast } from '../../components/common/Toast';
+import { useConfirm } from '../../components/common/ConfirmModal';
 import useChat from '../../hooks/useChat';
 import ConversationList from '../../components/chat/ConversationList';
 import MessageThread from '../../components/chat/MessageThread';

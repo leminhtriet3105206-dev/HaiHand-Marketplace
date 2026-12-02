@@ -1,10 +1,13 @@
+// ============================================================================
+// Cụm chức năng: Kênh người bán
+// Bố cục kênh người bán.
+// ============================================================================
 import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { NavLink, Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
 import useUnreadMessages from '../../hooks/useUnreadMessages';
 import axiosClient from '../../api/axiosClient';
-import axios from 'axios';
 
 // Helper to format relative time in Vietnamese
 function formatTime(dateStr) {
@@ -56,7 +59,6 @@ const SellerLayout = () => {
     const [isNotifOpen, setIsNotifOpen] = useState(false);
     const notifDropdownRef = useRef(null);
 
-    const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
 
     const shop = useMemo(() => {
         return user?.shopInfo || {};
@@ -76,16 +78,14 @@ const SellerLayout = () => {
     const fetchSellerNotifications = useCallback(async () => {
         if (!user?._id) return;
         try {
-            const { data } = await axios.get(`${API_URL}/api/notifications?role=seller`, {
-                headers: { userid: user._id }
-            });
+            const { data } = await axiosClient.get(`/api/notifications?role=seller`);
             setNotifications(data.notifications || []);
             setNotifCount(data.unreadCount || 0);
             setUnreadByType(data.unreadByType || {});
         } catch (err) {
             console.error('Lỗi tải thông báo Kênh Người Bán:', err);
         }
-    }, [API_URL, user?._id]);
+    }, [user?._id]);
 
     useEffect(() => {
         fetchSellerNotifications();
@@ -179,13 +179,11 @@ const SellerLayout = () => {
         setNotifications(prev => prev.map(n => n.type === typeKey ? { ...n, isRead: true } : n));
 
         try {
-            await axios.put(`${API_URL}/api/notifications/read-by-type`, { type: typeKey }, {
-                headers: { userid: user._id }
-            });
+            await axiosClient.put(`/api/notifications/read-by-type`, { type: typeKey });
         } catch (e) {
             console.error('Lỗi đánh dấu đã đọc loại ' + typeKey, e);
         }
-    }, [API_URL, user?._id, unreadByType]);
+    }, [user?._id, unreadByType]);
 
     // Automatically clear order notifications when viewing the orders page
     useEffect(() => {
@@ -198,9 +196,7 @@ const SellerLayout = () => {
         setIsNotifOpen(false);
         if (!notif.isRead) {
             try {
-                await axios.put(`${API_URL}/api/notifications/${notif._id}/read`, {}, {
-                    headers: { userid: user._id }
-                });
+                await axiosClient.put(`/api/notifications/${notif._id}/read`, {});
                 setNotifications(prev => prev.map(n => n._id === notif._id ? { ...n, isRead: true } : n));
                 setNotifCount(prev => Math.max(0, prev - 1));
                 if (notif.type && unreadByType[notif.type]) {
@@ -219,9 +215,7 @@ const SellerLayout = () => {
 
     const handleMarkAllRead = async () => {
         try {
-            await axios.put(`${API_URL}/api/notifications/read-all`, { role: 'seller' }, {
-                headers: { userid: user._id }
-            });
+            await axiosClient.put(`/api/notifications/read-all`, { role: 'seller' });
             setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
             setNotifCount(0);
             setUnreadByType({});

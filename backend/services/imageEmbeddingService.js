@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Trợ lý AI: chatbot & tìm kiếm bằng ảnh
+// Tạo embedding ảnh (SigLIP) cho tìm kiếm bằng ảnh.
+// ============================================================================
 const path = require('path');
 const sharp = require('sharp');
 const { imageVectorFields } = require('./imageVectorIndex');

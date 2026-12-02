@@ -1,6 +1,19 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Helmet, CORS, các bộ giới hạn tần suất (đăng nhập, OTP, chatbot, tìm ảnh, rút tiền).
+// ============================================================================
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = require('express-rate-limit');
+
+/**
+ * A7: khóa giới hạn theo IP lấy từ req.ip (Express đã `trust proxy`), KHÔNG đọc thô header
+ * x-forwarded-for (client tự đặt được để né giới hạn). IPv6 được gom theo dải /56.
+ */
+function clientIpKey(req) {
+  return ipKeyGenerator(req.ip || req.socket?.remoteAddress || '127.0.0.1');
+}
 const { mongoSanitizeMiddleware } = require('./validate');
 
 const DEFAULT_ALLOWED_ORIGINS = [
@@ -176,7 +189,7 @@ function makeLimiter({ windowMs, max, message, keyGenerator }) {
     standardHeaders: true,
     legacyHeaders: false,
     validate: { xForwardedForHeader: false, keyGeneratorIpFallback: false },
-    ...(keyGenerator ? { keyGenerator } : {}),
+    keyGenerator: keyGenerator || clientIpKey,
     handler: (req, res) => {
       return res.status(429).json({
         message: message || 'Quá nhiều yêu cầu từ thiết bị của bạn. Vui lòng thử lại sau ít phút.'
@@ -195,7 +208,7 @@ const loginLimiter = makeLimiter({
   windowMs: 15 * 60 * 1000,
   max: process.env.NODE_ENV === 'test' ? 50 : 10,
   keyGenerator: (req) => {
-    const ip = req.headers['x-forwarded-for']?.toString().split(',')[0].trim() || req.ip || '127.0.0.1';
+    const ip = clientIpKey(req);
     const rawId = req.body && (typeof req.body.email === 'string' ? req.body.email : typeof req.body.username === 'string' ? req.body.username : typeof req.body.identifier === 'string' ? req.body.identifier : '');
     const cleanId = rawId ? rawId.trim().toLowerCase() : 'anon';
     return `${ip}:${cleanId}`;
@@ -213,6 +226,13 @@ const chatbotLimiter = makeLimiter({
   windowMs: 60 * 1000,
   max: process.env.NODE_ENV === 'test' ? 100 : 15,
   message: 'Bạn đang gửi tin nhắn cho Trợ lý AI quá nhanh. Vui lòng đợi 1 phút.'
+});
+
+// Tìm kiếm bằng ảnh tốn tài nguyên (mô hình thị giác) -> giới hạn chặt hơn chatbot
+const imageSearchLimiter = makeLimiter({
+  windowMs: 60 * 1000,
+  max: process.env.NODE_ENV === 'test' ? 30 : 5,
+  message: 'Bạn đang tìm kiếm bằng hình ảnh quá nhanh. Vui lòng đợi 1 phút.'
 });
 
 const uploadLimiter = makeLimiter({
@@ -240,6 +260,8 @@ module.exports = {
   loginLimiter,
   otpLimiter,
   chatbotLimiter,
+  imageSearchLimiter,
+  clientIpKey,
   uploadLimiter,
   withdrawLimiter
 };

@@ -1,8 +1,17 @@
+// ============================================================================
+// Cụm chức năng: Quản trị (admin)
+// Trang admin EJS (cổng 4000): đăng nhập, dashboard, doanh thu, rút tiền, đơn hàng, báo cáo, chat hỗ trợ, duyệt tin, người dùng, người bán, danh mục.
+// ============================================================================
 const express = require('express');
 const mongoose = require('mongoose');
 const { createAnalyticsRouter } = require('./adminAnalytics');
+const walletService = require('../services/walletService');
+const notificationService = require('../utils/notificationService');
 
-const PENDING_PRODUCT_STATUSES = ['PENDING', 'Pending', 'Chờ duyệt'];
+const { PENDING_PRODUCT_STATUSES, DELETED_PRODUCT_STATUSES } = require('../utils/b2c');
+const { feePercentFromSetting, platformFeeExpr } = require('../utils/fees');
+const { canonicalStatus } = require('../utils/b2c');
+const { cancelOrder, transitionOrder, OrderError } = require('../services/orderService');
 const COMPLETED_ORDER_STATUSES = ['Completed', 'Delivered', 'Hoàn thành', 'Đã giao thành công'];
 
 const DEFAULT_DASHBOARD = () => ({
@@ -19,6 +28,8 @@ const DEFAULT_DASHBOARD = () => ({
   recentUsers: [],
   recentRevenues: []
 });
+
+const ADMIN_RECHECK_MS = 5 * 60 * 1000;
 
 const safeQuery = async (label, queryFn, fallback) => {
   try {
@@ -107,19 +118,36 @@ function createAdminPortalRouter({
       return res.redirect('/login');
     }
 
-    if (user.role !== 'Admin' || user.status === 'locked' || user.isBanned === true) {
+    const deny = () => {
       if (isApi) {
         return res.status(403).json({ success: false, error: 'Quyền truy cập bị từ chối: Yêu cầu quyền quản trị viên hợp lệ.' });
       }
       return req.session.destroy(() => {
         res.redirect('/login');
       });
-    }
+    };
+    if (user.role !== 'Admin' || user.status === 'locked' || user.isBanned === true) return deny();
 
-    res.locals.user = user;
-    return next();
+    // C2: nạp lại quyền từ DB (tối đa 5 phút/lần) để admin bị khóa/hạ quyền mất phiên ngay
+    const checkedAt = Number(req.session.adminCheckedAt || 0);
+    if (Date.now() - checkedAt < ADMIN_RECHECK_MS) {
+      res.locals.user = user;
+      return next();
+    }
+    return Promise.resolve(User.findById(user._id).select('role status isBanned isDeleted name username avatar'))
+      .then((fresh) => {
+        if (!fresh || fresh.role !== 'Admin' || fresh.status === 'locked' || fresh.isBanned === true || fresh.isDeleted === true) {
+          return deny();
+        }
+        req.session.user = { ...user, role: fresh.role, status: fresh.status, isBanned: fresh.isBanned };
+        req.session.adminCheckedAt = Date.now();
+        res.locals.user = req.session.user;
+        return next();
+      })
+      .catch(() => (isApi ? res.status(503).json({ success: false, error: 'Không kiểm tra được quyền quản trị' }) : res.status(503).send('Không kiểm tra được quyền quản trị')));
   };
 
+  // ---------- Đăng nhập / đăng ký / đăng xuất admin ----------
   // --- AUTH & ENTRY ---
   router.get('/login', (req, res) => res.render('login', { error: null }));
 
@@ -128,7 +156,7 @@ function createAdminPortalRouter({
       const username = String(req.body.username || '').trim();
       const password = String(req.body.password || '');
 
-      const user = await User.findOne({ username });
+      const user = await User.findOne({ username }).select('+password');
       const passwordOk = user ? await verifyPassword(password, user.password) : false;
 
       if (user && passwordOk && user.role === 'Admin') {
@@ -147,6 +175,7 @@ function createAdminPortalRouter({
 
         req.session.user = sanitizeUser(user);
         req.session.adminId = user._id;
+        req.session.adminCheckedAt = Date.now();
         return req.session.save((saveErr) => {
           if (saveErr) {
             return res.render('login', { error: 'Lỗi lưu phiên đăng nhập: ' + saveErr.message });
@@ -218,6 +247,7 @@ function createAdminPortalRouter({
     });
   });
 
+  // ---------- Dashboard ----------
   router.get('/dashboard', checkLogin, (req, res) => {
     res.redirect('/');
   });
@@ -236,7 +266,7 @@ function createAdminPortalRouter({
 
       const setting = (await safeQuery('settings', () => GlobalSetting.findOne().lean(), null))
         || { platformFeePercentage: 5 };
-      const feePercent = Number(setting.platformFeePercentage ?? setting.commissionRate ?? 5);
+      const feePercent = feePercentFromSetting(setting);
 
       const [
         postCount,
@@ -248,7 +278,7 @@ function createAdminPortalRouter({
         recentRevenues,
         revenueAgg
       ] = await Promise.all([
-        safeQuery('productCount', () => Product.countDocuments({ status: { $nin: ['DELETED', ...PENDING_PRODUCT_STATUSES] } }), 0),
+        safeQuery('productCount', () => Product.countDocuments({ status: { $nin: [...DELETED_PRODUCT_STATUSES, ...PENDING_PRODUCT_STATUSES] } }), 0),
         safeQuery('userCount', () => User.countDocuments(notDeleted), 0),
         safeQuery('lockedUserCount', () => User.countDocuments(lockedFilter), 0),
         safeQuery('pendingCount', () => Product.countDocuments({ status: { $in: PENDING_PRODUCT_STATUSES } }), 0),
@@ -305,9 +335,9 @@ function createAdminPortalRouter({
       if (!revenue) {
         const gmvAgg = await safeQuery('orderGmv', () => Order.aggregate([
           { $match: { status: { $in: COMPLETED_ORDER_STATUSES } } },
-          { $group: { _id: null, total: { $sum: '$totalPrice' } } }
+          { $group: { _id: null, total: { $sum: platformFeeExpr(feePercent) } } }
         ]), []);
-        revenue = ((gmvAgg[0] && gmvAgg[0].total) || 0) * (feePercent / 100);
+        revenue = (gmvAgg[0] && gmvAgg[0].total) || 0;
       }
 
       const totalDailyRev = last7DaysData.reduce((acc, cur) => acc + cur.revenue, 0);
@@ -354,6 +384,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Doanh thu ----------
   // --- FINANCE ---
   router.get('/admin/revenue', checkLogin, async (req, res) => {
     try {
@@ -367,6 +398,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Duyệt rút tiền ----------
   router.get('/admin/withdrawals', checkLogin, async (req, res) => {
     try {
       const withdrawals = await safeQuery('withdrawals', () => Transaction.find({ type: 'Rút tiền' })
@@ -378,24 +410,31 @@ function createAdminPortalRouter({
     }
   });
 
-  router.post('/admin/withdrawals/approve/:id', checkLogin, async (req, res) => {
+  // A2: duyệt / từ chối lệnh rút qua cổng nguyên tử; từ chối luôn hoàn tiền đúng 1 lần
+  const handleWithdrawalAction = (action) => async (req, res) => {
     try {
-      await Transaction.findByIdAndUpdate(req.params.id, { status: 'Thành công' });
-    } catch (e) { }
-    res.redirect('/admin/withdrawals');
-  });
+      if (!/^[a-f\d]{24}$/i.test(String(req.params.id))) {
+        return res.status(400).json({ message: 'Mã lệnh rút không hợp lệ' });
+      }
+      if (action === 'approve') await walletService.approveWithdrawal(req.params.id);
+      else await walletService.rejectWithdrawal(req.params.id, { reason: req.body?.reason });
+      return res.redirect('/admin/withdrawals');
+    } catch (err) {
+      if (err instanceof walletService.WalletError) {
+        return res.status(err.status).json({ message: err.message, code: err.code });
+      }
+      return res.status(500).json({ message: 'Lỗi xử lý lệnh rút' });
+    }
+  };
 
-  router.post('/admin/withdrawals/reject/:id', checkLogin, async (req, res) => {
-    try {
-      await Transaction.findByIdAndUpdate(req.params.id, { status: 'Thất bại' });
-    } catch (e) { }
-    res.redirect('/admin/withdrawals');
-  });
+  router.post('/admin/withdrawals/approve/:id', checkLogin, handleWithdrawalAction('approve'));
+  router.post('/admin/withdrawals/reject/:id', checkLogin, handleWithdrawalAction('reject'));
 
+  // ---------- Đơn hàng ----------
   // --- COMMERCE ---
   router.get('/orders', checkLogin, async (req, res) => {
     try {
-      const orders = await safeQuery('orders', () => Order.find()
+      const orders = await safeQuery('orders', () => Order.find({ isDeleted: { $ne: true } })
         .populate('buyer', 'name phone email')
         .populate('seller', 'name phone email')
         .sort({ createdAt: -1 }), []);
@@ -425,24 +464,40 @@ function createAdminPortalRouter({
     try {
       const order = await Order.findById(req.params.id);
       if (!order) return res.status(404).send('Không tìm thấy đơn hàng');
-      if (order.status === 'Đã thanh toán cho người bán' || order.status === 'Đã hủy') {
-        return res.status(400).send('Không thể thay đổi trạng thái của đơn hàng đã được CHỐT SỔ hoặc ĐÃ HỦY!');
+      const target = canonicalStatus(req.body.status);
+      if (target === 'Cancelled') {
+        // B3: admin hủy đơn -> cancelOrder (hoàn tiền escrow, trả kho)
+        await cancelOrder(order._id, { by: { role: 'admin', userId: req.session && req.session.user && req.session.user._id }, reason: 'Admin hủy đơn' });
+        return res.redirect('/orders');
       }
-      order.status = req.body.status;
-      await order.save();
+      // B4: các trạng thái khác đi qua transitionOrder (bảng chuyển trạng thái, cổng nguyên tử)
+      await transitionOrder(order._id, target, { role: 'admin', userId: req.session && req.session.user && req.session.user._id });
       res.redirect('/orders');
     } catch (error) {
+      if (error instanceof OrderError) return res.status(error.status).send(error.message);
       res.status(500).send('Lỗi server khi cập nhật trạng thái');
     }
   });
 
   router.post('/admin/orders/delete/:id', checkLogin, async (req, res) => {
+    // C2: không xóa cứng; chỉ ẩn đơn đã kết thúc (Completed/Cancelled) và không còn giữ tiền escrow
+    const wantsJson = String(req.headers.accept || '').includes('application/json');
+    const fail = (status, message) => (wantsJson ? res.status(status).json({ success: false, message }) : res.status(status).send(message));
     try {
-      await Order.findByIdAndDelete(req.params.id);
-    } catch (e) { }
-    res.redirect('/orders');
+      if (!mongoose.Types.ObjectId.isValid(String(req.params.id))) return fail(404, 'Không tìm thấy đơn hàng');
+      const order = await Order.findById(req.params.id);
+      if (!order) return fail(404, 'Không tìm thấy đơn hàng');
+      if (order.paymentStatus === 'escrow') return fail(409, 'Đơn hàng đang giữ tiền (escrow), hãy giải ngân hoặc hoàn tiền trước');
+      if (!['Completed', 'Cancelled'].includes(canonicalStatus(order.status))) return fail(409, 'Chỉ xóa được đơn hàng đã hoàn thành hoặc đã hủy');
+      await Order.updateOne({ _id: order._id, paymentStatus: { $ne: 'escrow' } }, { $set: { isDeleted: true, deletedAt: new Date() } });
+      if (wantsJson) return res.json({ success: true });
+      return res.redirect('/orders');
+    } catch (e) {
+      return fail(500, 'Lỗi khi xóa đơn hàng');
+    }
   });
 
+  // ---------- Báo cáo vi phạm ----------
   // --- REPORTS ---
   router.get('/admin/reports', checkLogin, async (req, res) => {
     try {
@@ -463,13 +518,11 @@ function createAdminPortalRouter({
       if (!deletedPost) return res.status(404).send('Không tìm thấy bài viết để xóa!');
 
       await Report.deleteMany({ post: postId });
-      if (deletedPost.author && UserNotification) {
-        await UserNotification.create({
-          user: deletedPost.author,
-          title: '🚫 Bài viết đã bị xóa!',
-          message: `Bài viết "${deletedPost.title}" của bạn đã bị Admin xóa do vi phạm tiêu chuẩn cộng đồng.`,
-          link: '/profile'
-        });
+      if (deletedPost.author) {
+        // C3: thông báo đi qua sendNotification (collection Notification mà frontend đọc)
+        await notificationService.sendNotification(deletedPost.author, '🚫 Bài viết đã bị xóa!',
+          `Bài viết "${deletedPost.title}" của bạn đã bị Admin xóa do vi phạm tiêu chuẩn cộng đồng.`,
+          'PRODUCT', '/profile').catch(() => null);
       }
       await User.updateMany({}, { $pull: { cart: { product: postId }, favorites: postId } });
       res.redirect('/admin/reports');
@@ -487,6 +540,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Chat hỗ trợ khách hàng ----------
   // --- SUPPORT CHAT ---
   router.get('/admin/chat', checkLogin, (req, res) => {
     res.render('admin-chat', { active: 'chat' });
@@ -596,6 +650,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Thông báo cho admin ----------
   // --- ADMIN NOTIFICATIONS & BADGES ---
   router.get('/api/admin/notifications', checkLogin, async (req, res) => {
     try {
@@ -619,6 +674,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Chat hỗ trợ khách hàng ----------
   router.get('/api/admin/unread-chats', checkLogin, async (req, res) => {
     try {
       const admin = await supportAccount();
@@ -631,6 +687,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Thông báo cho admin ----------
   router.get('/api/admin/test-notif', checkLogin, async (req, res) => {
     try {
       const notif = new Notification({
@@ -650,6 +707,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Duyệt tin đăng ----------
   // --- POSTS MANAGEMENT ---
   router.get('/posts', checkLogin, async (req, res) => {
     try {
@@ -660,9 +718,18 @@ function createAdminPortalRouter({
     }
   });
 
+  // B8: admin duyệt -> bỏ cờ ẩn, mở bán (hết hàng nếu tồn kho 0); admin ẩn -> adminHidden
+  const approveProduct = async (id) => {
+    const current = await Post.findById(id);
+    if (!current) return null;
+    const stock = Number(current.stockQuantity ?? current.quantity ?? 0);
+    return Post.findByIdAndUpdate(id, { $set: { status: stock > 0 ? 'active' : 'out_of_stock', adminHidden: false, sellerHidden: false } }, { new: true });
+  };
+  const hideProduct = (id) => Post.findByIdAndUpdate(id, { $set: { status: 'inactive', adminHidden: true } }, { new: true });
+
   router.post('/api/admin/posts/approve/:id', checkLogin, async (req, res) => {
     try {
-      const post = await Post.findByIdAndUpdate(req.params.id, { status: 'active' }, { new: true });
+      const post = await approveProduct(req.params.id);
       if (!post) return res.status(404).json({ success: false, message: 'Không tìm thấy tin đăng' });
       res.json({ success: true, status: post.status });
     } catch (err) {
@@ -672,7 +739,7 @@ function createAdminPortalRouter({
 
   router.post('/api/admin/posts/hide/:id', checkLogin, async (req, res) => {
     try {
-      const post = await Post.findByIdAndUpdate(req.params.id, { status: 'inactive' }, { new: true });
+      const post = await hideProduct(req.params.id);
       if (!post) return res.status(404).json({ success: false, message: 'Không tìm thấy tin đăng' });
       res.json({ success: true, status: post.status });
     } catch (err) {
@@ -680,34 +747,35 @@ function createAdminPortalRouter({
     }
   });
 
-  router.get('/post/approve/:id', checkLogin, async (req, res) => {
+  router.post('/post/approve/:id', checkLogin, async (req, res) => {
     try {
-      await Post.findByIdAndUpdate(req.params.id, { status: 'active' });
+      await approveProduct(req.params.id);
     } catch (err) { }
     res.redirect('/posts');
   });
 
-  router.get('/posts/approve/:id', checkLogin, async (req, res) => {
+  router.post('/posts/approve/:id', checkLogin, async (req, res) => {
     try {
-      await Post.findByIdAndUpdate(req.params.id, { status: 'active' });
+      await approveProduct(req.params.id);
     } catch (err) { }
     res.redirect('/posts');
   });
 
-  router.get('/post/delete/:id', checkLogin, async (req, res) => {
+  router.post('/post/delete/:id', checkLogin, async (req, res) => {
     try {
-      await Post.findByIdAndUpdate(req.params.id, { status: 'inactive' });
+      await hideProduct(req.params.id);
     } catch (err) { }
     res.redirect('/posts');
   });
 
-  router.get('/posts/delete/:id', checkLogin, async (req, res) => {
+  router.post('/posts/delete/:id', checkLogin, async (req, res) => {
     try {
-      await Post.findByIdAndUpdate(req.params.id, { status: 'inactive' });
+      await hideProduct(req.params.id);
     } catch (err) { }
     res.redirect('/posts');
   });
 
+  // ---------- Quản lý người dùng ----------
   // --- USERS & SELLERS ---
   router.get('/users', checkLogin, async (req, res) => {
     try {
@@ -718,6 +786,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Duyệt người bán ----------
   router.get('/admin/seller-applications', checkLogin, async (req, res) => {
     try {
       const applications = await User.find({ sellerStatus: { $in: ['pending', 'approved', 'rejected'] } })
@@ -759,6 +828,7 @@ function createAdminPortalRouter({
     res.redirect('/admin/seller-applications');
   });
 
+  // ---------- Quản lý người dùng ----------
   router.post('/api/admin/users/toggle-lock/:id', checkLogin, async (req, res) => {
     try {
       const user = await User.findById(req.params.id);
@@ -766,6 +836,7 @@ function createAdminPortalRouter({
       const isCurrentlyLocked = user.status === 'locked' || user.isBanned === true;
       user.status = isCurrentlyLocked ? 'active' : 'locked';
       user.isBanned = !isCurrentlyLocked;
+      user.tokenVersion = (Number(user.tokenVersion) || 0) + 1; // C6: thu hồi JWT cũ
       await user.save();
       res.json({ success: true, isLocked: !isCurrentlyLocked, status: user.status });
     } catch (err) {
@@ -773,19 +844,21 @@ function createAdminPortalRouter({
     }
   });
 
-  router.get('/users/delete/:id', checkLogin, async (req, res) => {
+  router.post('/users/delete/:id', checkLogin, async (req, res) => {
     try {
       const user = await User.findById(req.params.id);
       if (user) {
         const isCurrentlyLocked = user.status === 'locked' || user.isBanned === true;
         user.status = isCurrentlyLocked ? 'active' : 'locked';
         user.isBanned = !isCurrentlyLocked;
+        user.tokenVersion = (Number(user.tokenVersion) || 0) + 1; // C6
         await user.save();
       }
     } catch (err) { }
     res.redirect('/users');
   });
 
+  // ---------- Cài đặt tự duyệt tin ----------
   router.get('/api/admin/settings/auto-approve', checkLogin, async (req, res) => {
     try {
       const setting = await GlobalSetting.getGlobal();
@@ -806,6 +879,7 @@ function createAdminPortalRouter({
     }
   });
 
+  // ---------- Quản lý người dùng ----------
   router.get('/users/edit/:id', checkLogin, async (req, res) => {
     try {
       const user = await User.findById(req.params.id);
@@ -820,18 +894,20 @@ function createAdminPortalRouter({
     try {
       const { name, email, phone, role, status } = req.body;
       const isLocked = status === 'locked';
-      await User.findByIdAndUpdate(req.params.id, {
-        name,
-        email,
-        phone,
-        role,
-        status: isLocked ? 'locked' : 'active',
-        isBanned: isLocked
-      });
+      const current = await User.findById(req.params.id).select('role status isBanned');
+      if (!current) return res.redirect('/users');
+      const update = {
+        $set: { name, email, phone, role, status: isLocked ? 'locked' : 'active', isBanned: isLocked }
+      };
+      // C6: đổi quyền hoặc khóa -> tăng tokenVersion để thu hồi JWT đang dùng
+      const wasLocked = current.status === 'locked' || current.isBanned === true;
+      if ((role && role !== current.role) || wasLocked !== isLocked) update.$inc = { tokenVersion: 1 };
+      await User.findByIdAndUpdate(req.params.id, update);
     } catch (err) { }
     res.redirect('/users');
   });
 
+  // ---------- Danh mục ----------
   // --- CATEGORIES ---
   router.get('/categories', checkLogin, async (req, res) => {
     try {
@@ -882,13 +958,14 @@ function createAdminPortalRouter({
     res.redirect('/categories');
   });
 
-  router.get('/categories/delete/:id', checkLogin, async (req, res) => {
+  router.post('/categories/delete/:id', checkLogin, async (req, res) => {
     try {
       await Category.findByIdAndDelete(req.params.id);
     } catch (err) { }
     res.redirect('/categories');
   });
 
+  // ---------- Phân tích hành vi ----------
   // --- BEHAVIOR ANALYTICS (AI RECOMMENDATIONS) ---
   router.get('/admin/behavior-analytics', checkLogin, async (req, res) => {
     try {

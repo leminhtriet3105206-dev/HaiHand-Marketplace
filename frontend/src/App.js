@@ -1,37 +1,41 @@
+// ============================================================================
+// Cụm chức năng: Hạ tầng dùng chung
+// Khai báo toàn bộ route của web, provider (Auth, Socket) và widget dùng chung.
+// ============================================================================
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { ToastProvider } from './components/Toast';
-import { ConfirmProvider } from './components/ConfirmModal';
-import RequireAuth from './components/RequireAuth';
+import { ToastProvider } from './components/common/Toast';
+import { ConfirmProvider } from './components/common/ConfirmModal';
+import RequireAuth from './components/auth/RequireAuth';
 
-import HomePage from './pages/HomePage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage'; 
-import CreatePostPage from './pages/CreatePostPage';
-import ProductDetailPage from './pages/ProductDetailPage';
-import ProfilePage from './pages/ProfilePage';
-import ChatPage from './pages/ChatPage'; 
-import InboxPage from './pages/InboxPage'; 
-import FavoritesPage from './pages/FavoritesPage';
-import CartPage from './pages/CartPage';
+import HomePage from './pages/buyer/HomePage';
+import LoginPage from './pages/auth/LoginPage';
+import RegisterPage from './pages/auth/RegisterPage'; 
+import CreatePostPage from './pages/buyer/CreatePostPage';
+import ProductDetailPage from './pages/buyer/ProductDetailPage';
+import ProfilePage from './pages/buyer/ProfilePage';
+import ChatPage from './pages/buyer/ChatPage'; 
+import InboxPage from './pages/buyer/InboxPage'; 
+import FavoritesPage from './pages/buyer/FavoritesPage';
+import CartPage from './pages/buyer/CartPage';
 import CheckoutPage from './pages/checkout/CheckoutPage';
-import EditPostPage from './pages/EditPostPage';
-import HaiPayReturn from './pages/HaiPayReturn';
+import EditPostPage from './pages/buyer/EditPostPage';
+import HaiPayReturn from './pages/haipay/HaiPayReturn';
 import HaiPayLayout from './pages/haipay/HaiPayLayout';
 import HaiPayDashboard from './pages/haipay/HaiPayDashboard';
 import HaiPayLogin from './pages/haipay/HaiPayLogin';
 import HaiPayRegister from './pages/haipay/HaiPayRegister';
 import HaiPayAuthGuard from './pages/haipay/HaiPayAuthGuard';
-import PublicProfile from './pages/PublicProfile';
-import FollowPage from './pages/FollowPage';
-import ProductListPage from './pages/ProductListPage';
-import ImageSearchPage from './pages/ImageSearchPage';
-import FloatingAIChat from './components/FloatingAIChat';
+import PublicProfile from './pages/buyer/PublicProfile';
+import FollowPage from './pages/buyer/FollowPage';
+import ProductListPage from './pages/buyer/ProductListPage';
+import ImageSearchPage from './pages/buyer/ImageSearchPage';
+import FloatingAIChat from './components/layout/FloatingAIChat';
 
 
 // Seller Channel Components
-import SellerRegistration from './pages/SellerRegistration';
-import SellerProtectedRoute from './components/SellerProtectedRoute';
+import SellerRegistration from './pages/seller/SellerRegistration';
+import SellerProtectedRoute from './components/auth/SellerProtectedRoute';
 import SellerLayout from './pages/seller/SellerLayout';
 import SellerDashboard from './pages/seller/SellerDashboard';
 import SellerProducts from './pages/seller/SellerProducts';
@@ -43,19 +47,19 @@ import SellerMessages from './pages/seller/SellerMessages';
 import ConsentBanner from './analytics/ConsentBanner';
 import usePageViews from './analytics/usePageViews';
 
-import TermsPage from './pages/TermsPage';
-import PrivacyPage from './pages/PrivacyPage';
-import HelpCenterPage from './pages/HelpCenterPage';
-import SafeBuyingGuidePage from './pages/SafeBuyingGuidePage';
-import DisputeResolutionPage from './pages/DisputeResolutionPage';
-import FAQPage from './pages/FAQPage';
-import AboutPage from './pages/AboutPage';
-import CareersPage from './pages/CareersPage';
-import CommunityStandardsPage from './pages/CommunityStandardsPage';
+import TermsPage from './pages/info/TermsPage';
+import PrivacyPage from './pages/info/PrivacyPage';
+import HelpCenterPage from './pages/info/HelpCenterPage';
+import SafeBuyingGuidePage from './pages/info/SafeBuyingGuidePage';
+import DisputeResolutionPage from './pages/info/DisputeResolutionPage';
+import FAQPage from './pages/info/FAQPage';
+import AboutPage from './pages/info/AboutPage';
+import CareersPage from './pages/info/CareersPage';
+import CommunityStandardsPage from './pages/info/CommunityStandardsPage';
 import { AuthProvider } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
-import EnvironmentalImpactPage from './pages/EnvironmentalImpactPage';
-import FeeStructurePage from './pages/FeeStructurePage';
+import EnvironmentalImpactPage from './pages/info/EnvironmentalImpactPage';
+import FeeStructurePage from './pages/info/FeeStructurePage';
 
 function App() {
   return (
@@ -67,13 +71,17 @@ function App() {
               <div className="App">
               <Routes>
                 {/* Public routes */}
+                {/* Cụm chức năng: Trang chủ */}
                 <Route path="/" element={<HomePage />} />
+                {/* Cụm chức năng: Xác thực */}
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
+                {/* Cụm chức năng: Sản phẩm, tìm kiếm bằng ảnh, hồ sơ công khai */}
                 <Route path="/post/:id" element={<ProductDetailPage />} />
                 <Route path="/products" element={<ProductListPage />} />
                 <Route path="/image-search" element={<ImageSearchPage />} />
                 <Route path="/public-profile/:userId" element={<PublicProfile />} />
+                {/* Cụm chức năng: Trang thông tin & chính sách */}
                 <Route path="/terms" element={<TermsPage />} />
                 <Route path="/privacy" element={<PrivacyPage />} />
                 <Route path="/help-center" element={<HelpCenterPage />} />
@@ -85,13 +93,16 @@ function App() {
                 <Route path="/community-standards" element={<CommunityStandardsPage />} />
                 <Route path="/environmental-impact" element={<EnvironmentalImpactPage />} />
                 <Route path="/fee-structure" element={<FeeStructurePage />} />
+                {/* Cụm chức năng: Đăng ký người bán */}
                 <Route path="/register-seller" element={<SellerRegistration />} />
                 <Route path="/seller-register" element={<SellerRegistration />} />
+                {/* Cụm chức năng: Kết quả thanh toán VNPay / HaiPay */}
                 <Route path="/haipay/return" element={<HaiPayReturn />} />
                 <Route path="/payment-result" element={<HaiPayReturn />} />
                 <Route path="/haipay-result" element={<HaiPayReturn />} />
 
                 {/* Protected routes - require login */}
+                {/* Cụm chức năng: Đăng tin, hồ sơ, tin nhắn, yêu thích, giỏ hàng, thanh toán, theo dõi (cần đăng nhập) */}
                 <Route path="/create-post" element={<RequireAuth><CreatePostPage /></RequireAuth>} />
                 <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
                 <Route path="/chat" element={<RequireAuth><ChatPage /></RequireAuth>} />

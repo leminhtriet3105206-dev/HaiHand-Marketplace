@@ -1,7 +1,17 @@
+// ============================================================================
+// Cụm chức năng: Ví HaiPay & thanh toán (VNPay)
+// Bảng điều khiển ví HaiPay.
+// ============================================================================
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
-import { useToast } from '../../components/Toast';
-import { useConfirm } from '../../components/ConfirmModal';
+import { useToast } from '../../components/common/Toast';
+import { useConfirm } from '../../components/common/ConfirmModal';
+
+// Token cho API ví: ưu tiên phiên Ví HaiPay, nếu không có thì dùng phiên HaiHand đang đăng nhập
+function walletAuthHeaders(user) {
+  const token = localStorage.getItem('haipay_token') || user?.token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 const HaiPayDashboard = () => {
   const toast = useToast();
@@ -20,6 +30,7 @@ const HaiPayDashboard = () => {
   const [activeTab, setActiveTab] = useState('deposit');
   const [depositAmount, setDepositAmount] = useState('100000');
   const [withdrawAmount, setWithdrawAmount] = useState('');
+  const [walletPin, setWalletPin] = useState('');
   const [bankName, setBankName] = useState('Vietcombank');
   const [bankAccount, setBankAccount] = useState(user?.bankInfo?.accountNumber || '');
   const [bankAccountName, setBankAccountName] = useState(user?.bankInfo?.accountName || user?.name || '');
@@ -32,13 +43,13 @@ const HaiPayDashboard = () => {
     if (!user?._id) return;
     setRefreshing(true);
     try {
-      const token = localStorage.getItem('haipay_token');
-      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const headers = walletAuthHeaders(user);
 
       const userRes = await axios.get(`${API_URL}/api/users/${user._id}`, { headers });
       if (userRes.data) {
-        setUser(userRes.data);
-        localStorage.setItem('user', JSON.stringify(userRes.data));
+        const merged = { ...userRes.data, token: user.token };
+        setUser(merged);
+        localStorage.setItem('user', JSON.stringify(merged));
       }
 
       const transRes = await axios.get(`${API_URL}/api/users/${user._id}/transactions`, { headers });
@@ -83,6 +94,14 @@ const HaiPayDashboard = () => {
   // Handle Withdraw
   const handleWithdraw = async (e) => {
     e.preventDefault();
+    if (!/^\d{6}$/.test(walletPin)) {
+      return toast.warning('Chú ý', 'Vui lòng nhập mã PIN ví gồm 6 chữ số!');
+    }
+    return submitWithdraw(e);
+  };
+
+  const submitWithdraw = async (e) => {
+    e.preventDefault();
     const amount = Number(withdrawAmount);
     if (!amount || !bankAccount.trim()) {
       return toast.warning('Chú ý', 'Vui lòng nhập đầy đủ số tiền và số tài khoản ngân hàng!');
@@ -101,19 +120,27 @@ const HaiPayDashboard = () => {
 
     setLoading(true);
     try {
-      const res = await axios.post(`${API_URL}/api/users/${user._id}/withdraw`, {
-        amount,
-        bankName,
-        bankAccount: bankAccount.trim()
-      });
+      const payload = { amount, bankName, bankAccount: bankAccount.trim(), pin: walletPin };
+      let res;
+      try {
+        res = await axios.post(`${API_URL}/api/users/${user._id}/withdraw`, payload, { headers: walletAuthHeaders(user) });
+      } catch (err) {
+        if (err.response?.data?.code !== 'WALLET_PIN_NOT_SET') throw err;
+        const setPin = await confirm('Bạn chưa có mã PIN ví. Dùng mã PIN vừa nhập làm mã PIN ví và tiếp tục rút tiền?');
+        if (!setPin) return;
+        await axios.put(`${API_URL}/api/users/${user._id}/wallet-pin`, { pin: walletPin }, { headers: walletAuthHeaders(user) });
+        res = await axios.post(`${API_URL}/api/users/${user._id}/withdraw`, payload, { headers: walletAuthHeaders(user) });
+      }
 
       toast.success('Thành công', '✅ ' + (res.data.message || 'Yêu cầu rút tiền đã được ghi nhận!'));
       if (res.data.user) {
-        setUser(res.data.user);
-        localStorage.setItem('user', JSON.stringify(res.data.user));
+        const merged = { ...res.data.user, token: user.token };
+        setUser(merged);
+        localStorage.setItem('user', JSON.stringify(merged));
       }
 
       setWithdrawAmount('');
+      setWalletPin('');
       setActiveTab('history');
       fetchWalletData();
     } catch (err) {
@@ -408,6 +435,21 @@ const HaiPayDashboard = () => {
                   onChange={(e) => setBankAccountName(e.target.value.toUpperCase())}
                   placeholder="NGUYEN VAN A"
                   className="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3 text-sm font-bold text-white focus:outline-none focus:border-amber-400 transition-colors uppercase"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Mã PIN ví (6 số)</label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={6}
+                  required
+                  value={walletPin}
+                  onChange={(e) => setWalletPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="••••••"
+                  className="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3 text-sm font-bold text-white focus:outline-none focus:border-amber-400 transition-colors font-mono tracking-widest"
                 />
               </div>
 

@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Gợi ý sản phẩm & theo dõi hành vi
+// Xác định danh tính an toàn cho tracking và gợi ý (chỉ tin JWT hợp lệ).
+// ============================================================================
 const jwt = require('jsonwebtoken');
 const { JWT_SECRET } = require('../utils/b2c');
 

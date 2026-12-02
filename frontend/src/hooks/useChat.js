@@ -1,8 +1,12 @@
+// ============================================================================
+// Cụm chức năng: Tin nhắn & chat hỗ trợ
+// Hook chat: tải hội thoại, gửi/nhận tin realtime.
+// ============================================================================
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
-import { useToast } from '../components/Toast';
+import { useToast } from '../components/common/Toast';
 
 /**
  * Hook dùng chung cho hệ thống chat (SellerMessages / ChatPage).
@@ -193,7 +197,9 @@ export default function useChat({ scope = 'seller', initialWithUserId = null, in
   useEffect(() => {
     if (!socket || !user?._id) return;
 
-    const handlePresenceSync = (ids) => {
+    // C4: server gửi { onlineUserIds } (vẫn nhận dạng mảng cũ)
+    const handlePresenceSync = (payload) => {
+      const ids = Array.isArray(payload) ? payload : payload && payload.onlineUserIds;
       if (Array.isArray(ids)) {
         setOnlineUsers(new Set(ids.map((id) => String(id))));
       }
@@ -267,6 +273,12 @@ export default function useChat({ scope = 'seller', initialWithUserId = null, in
       });
     };
 
+    // C4: server phát 'typing:update' { userId, isTyping }
+    const handleTypingUpdate = ({ userId: fromUserId, isTyping } = {}) => {
+      if (isTyping) handleTypingStart({ fromUserId });
+      else handleTypingStop({ fromUserId });
+    };
+
     socket.on('presence:sync', handlePresenceSync);
     socket.on('presence:update', handlePresenceUpdate);
     socket.on('message:new', handleNewMessage);
@@ -274,6 +286,7 @@ export default function useChat({ scope = 'seller', initialWithUserId = null, in
     socket.on('messages:read', handleMessagesRead);
     socket.on('typing:start', handleTypingStart);
     socket.on('typing:stop', handleTypingStop);
+    socket.on('typing:update', handleTypingUpdate);
 
     return () => {
       socket.off('presence:sync', handlePresenceSync);
@@ -283,6 +296,7 @@ export default function useChat({ scope = 'seller', initialWithUserId = null, in
       socket.off('messages:read', handleMessagesRead);
       socket.off('typing:start', handleTypingStart);
       socket.off('typing:stop', handleTypingStop);
+      socket.off('typing:update', handleTypingUpdate);
     };
   }, [socket, user?._id, fetchConversations, markAsRead]);
 

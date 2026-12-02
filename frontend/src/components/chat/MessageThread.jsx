@@ -1,3 +1,7 @@
+// ============================================================================
+// Cụm chức năng: Tin nhắn & chat hỗ trợ
+// Khung hiển thị một cuộc trò chuyện.
+// ============================================================================
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { getImageUrl } from '../../utils/imageUrl';

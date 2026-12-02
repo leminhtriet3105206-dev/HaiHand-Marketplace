@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import SellerOrders from './SellerOrders';
 import axiosClient from '../../api/axiosClient';
 import { useToast } from '../../components/common/Toast';
@@ -26,6 +27,13 @@ jest.mock('../../components/common/Toast', () => ({
 jest.mock('../../components/common/ConfirmModal', () => ({
     useConfirm: () => jest.fn().mockResolvedValue(true)
 }));
+
+// SellerOrders dùng useNavigate() nên phải render bên trong một Router.
+const renderWithRouter = () => render(
+    <MemoryRouter>
+        <SellerOrders />
+    </MemoryRouter>
+);
 
 describe('SellerOrders - Tạo đơn giao hàng GHN (handleShipGHN)', () => {
     const mockOrder = {
@@ -81,7 +89,7 @@ describe('SellerOrders - Tạo đơn giao hàng GHN (handleShipGHN)', () => {
             resolveApi = resolve;
         }));
 
-        render(<SellerOrders />);
+        renderWithRouter();
 
         // Chờ tải xong đơn hàng và hiển thị nút "Tạo đơn GHN"
         const shipButton = await screen.findByRole('button', { name: /Tạo đơn GHN/i });
@@ -116,7 +124,7 @@ describe('SellerOrders - Tạo đơn giao hàng GHN (handleShipGHN)', () => {
             }
         });
 
-        render(<SellerOrders />);
+        renderWithRouter();
 
         // Tìm và click nút "Tạo đơn GHN"
         const shipButton = await screen.findByRole('button', { name: /Tạo đơn GHN/i });
@@ -152,7 +160,7 @@ describe('SellerOrders - Tạo đơn giao hàng GHN (handleShipGHN)', () => {
             }
         });
 
-        render(<SellerOrders />);
+        renderWithRouter();
 
         // Tìm và click nút "Tạo đơn GHN"
         const shipButton = await screen.findByRole('button', { name: /Tạo đơn GHN/i });

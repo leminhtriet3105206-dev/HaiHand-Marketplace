@@ -2,7 +2,7 @@
 // Cụm chức năng: Sản phẩm / bài đăng & danh mục
 // Trang chủ: banner, danh mục, sản phẩm, gợi ý.
 // ============================================================================
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { AppHeader } from '../../components/layout/AppHeader';
@@ -61,6 +61,18 @@ function getCategoryIcon(catName = '') {
   return '📦';
 }
 
+// Kiểu sắp xếp lưới sản phẩm trang chủ. 'feed' = xếp hạng kiểu Shopee/TikTok (backend/services/homeFeedService.js)
+const SORT_OPTIONS = [
+  { value: 'feed', label: 'Dành cho bạn' },
+  { value: 'newest', label: 'Mới nhất' },
+  { value: 'price-asc', label: 'Giá thấp → cao' }
+];
+const PAGE_SIZE = 10;
+
+function newFeedSeed() {
+  return Math.random().toString(36).slice(2, 10);
+}
+
 export default function HomePage() {
   const toast = useToast();
   const navigate = useNavigate();
@@ -72,6 +84,9 @@ export default function HomePage() {
   const [hasMore, setHasMore] = useState(true);
   const [favoriteIds, setFavoriteIds] = useState([]);
   const [locationFilter, setLocationFilter] = useState('Tất cả khu vực');
+  const [sortMode, setSortMode] = useState('feed');
+  // Seed của feed: giữ nguyên khi "Xem thêm" để không trùng/nhảy thứ tự, đổi khi về trang chủ hoặc đổi bộ lọc
+  const feedSeedRef = useRef(newFeedSeed());
   
   // Track most recently viewed item to recommend closely related products
   const [latestViewed, setLatestViewed] = useState(() => {
@@ -117,15 +132,25 @@ export default function HomePage() {
     }
   }, [user?._id, API_URL]);
 
-  const fetchPosts = useCallback(async (currentPage = 1, currentCategory = 'Tất cả', currentKeyword = '', loc = 'Tất cả khu vực', { trackSearch = false } = {}) => {
+  const fetchPosts = useCallback(async (currentPage = 1, currentCategory = 'Tất cả', currentKeyword = '', loc = 'Tất cả khu vực', { trackSearch = false, sort = 'feed' } = {}) => {
     if (currentPage === 1) setIsLoadingPosts(true);
     else setIsLoadingMore(true);
 
     try {
       const params = {
         page: currentPage,
-        limit: 10
+        limit: PAGE_SIZE
       };
+      if (sort === 'feed') {
+        if (currentPage === 1) feedSeedRef.current = newFeedSeed();
+        params.sort = 'feed';
+        params.seed = feedSeedRef.current;
+        // Cá nhân hóa theo lịch sử xem của khách chưa đăng nhập (đã đăng nhập thì backend đọc từ token)
+        const anonId = localStorage.getItem('haihand_anon_id');
+        if (anonId && anonId !== 'undefined') params.anonymousId = anonId;
+      } else if (sort === 'price-asc') {
+        params.sort = 'price-asc';
+      }
       if (currentCategory && currentCategory !== 'Tất cả' && currentCategory !== 'Kết quả tìm kiếm') {
         params.category = currentCategory;
       }
@@ -136,7 +161,7 @@ export default function HomePage() {
         params.location = loc;
       }
 
-      const { data } = await axios.get(`${API_URL}/api/posts`, { params });
+      const { data } = await axiosClient.get('/api/posts', { params });
 
       if (currentPage === 1) setPosts(data);
       else setPosts(prev => [...prev, ...data]);
@@ -146,7 +171,7 @@ export default function HomePage() {
         trackAnalytics('search', { query: currentKeyword.trim(), resultCount: Array.isArray(data) ? data.length : 0 });
       }
       
-      setHasMore(data.length === 10);
+      setHasMore(data.length === PAGE_SIZE);
     } catch (error) {
       toast.error('Lỗi kết nối', 'Không thể tải tin đăng. Vui lòng thử lại.');
       console.error("Lỗi kết nối Server:", error);
@@ -154,7 +179,7 @@ export default function HomePage() {
       setIsLoadingPosts(false);
       setIsLoadingMore(false);
     }
-  }, [API_URL, toast]);
+  }, [toast]);
 
   const fetchCategories = useCallback(async () => {
     setIsLoadingCategories(true);
@@ -185,35 +210,42 @@ export default function HomePage() {
     if (selectedCategory === category) return;
     setSelectedCategory(category);
     setPage(1);
-    fetchPosts(1, category, keyword, locationFilter);
+    fetchPosts(1, category, keyword, locationFilter, { sort: sortMode });
     if (category && category !== 'Tất cả') {
       trackEvent({ type: 'category_view', category, source: 'home' });
       trackAnalytics('filter_apply', { category });
     }
-  }, [selectedCategory, keyword, locationFilter, fetchPosts]);
+  }, [selectedCategory, keyword, locationFilter, sortMode, fetchPosts]);
 
   const handleLocationClick = useCallback((loc) => {
     if (locationFilter === loc) return;
     setLocationFilter(loc);
     setPage(1);
-    fetchPosts(1, selectedCategory, keyword, loc);
-  }, [locationFilter, selectedCategory, keyword, fetchPosts]);
+    fetchPosts(1, selectedCategory, keyword, loc, { sort: sortMode });
+  }, [locationFilter, selectedCategory, keyword, sortMode, fetchPosts]);
+
+  const handleSortClick = useCallback((mode) => {
+    if (sortMode === mode) return;
+    setSortMode(mode);
+    setPage(1);
+    fetchPosts(1, selectedCategory, keyword, locationFilter, { sort: mode });
+  }, [sortMode, selectedCategory, keyword, locationFilter, fetchPosts]);
 
   const handleSearch = useCallback((searchKeyword) => {
     setKeyword(searchKeyword);
     setSelectedCategory('Kết quả tìm kiếm');
     setPage(1);
-    fetchPosts(1, 'Kết quả tìm kiếm', searchKeyword, locationFilter, { trackSearch: true });
+    fetchPosts(1, 'Kết quả tìm kiếm', searchKeyword, locationFilter, { trackSearch: true, sort: sortMode });
     if (searchKeyword && searchKeyword.trim()) {
       trackEvent({ type: 'search', query: searchKeyword.trim(), source: 'home' });
     }
-  }, [locationFilter, fetchPosts]);
+  }, [locationFilter, sortMode, fetchPosts]);
 
   const handleLoadMore = useCallback(() => {
     const nextPage = page + 1;
     setPage(nextPage);
-    fetchPosts(nextPage, selectedCategory, keyword, locationFilter);
-  }, [page, selectedCategory, keyword, locationFilter, fetchPosts]);
+    fetchPosts(nextPage, selectedCategory, keyword, locationFilter, { sort: sortMode });
+  }, [page, selectedCategory, keyword, locationFilter, sortMode, fetchPosts]);
 
   useEffect(() => {
     fetchPosts(1, 'Tất cả', '', 'Tất cả khu vực');
@@ -252,8 +284,9 @@ export default function HomePage() {
         setKeyword('');
         setSelectedCategory('Tất cả');
         setLocationFilter('Tất cả khu vực');
+        setSortMode('feed');
         setPage(1);
-        fetchPosts(1, 'Tất cả', '', 'Tất cả khu vực');
+        fetchPosts(1, 'Tất cả', '', 'Tất cả khu vực', { sort: 'feed' });
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }} />
       <main className="max-w-[1200px] mx-auto px-4 py-8 space-y-10">
@@ -435,7 +468,9 @@ export default function HomePage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
             <div className="flex items-center gap-3">
               <h2 className="text-2xl font-bold tracking-tight">
-                {selectedCategory === 'Tất cả' ? 'Tin mới đăng' : selectedCategory}
+                {selectedCategory !== 'Tất cả'
+                  ? selectedCategory
+                  : (sortMode === 'feed' ? 'Dành cho bạn' : sortMode === 'newest' ? 'Tin mới đăng' : 'Giá tốt nhất')}
               </h2>
               {!isLoadingPosts && (
                 <div className="flex items-center gap-2 bg-white border border-[#E7E5E4] px-3 py-1.5 rounded-full text-stone-500 text-sm shadow-sm">
@@ -446,9 +481,19 @@ export default function HomePage() {
             </div>
             
             <div className="flex gap-2 text-sm font-semibold">
-               <button className="px-4 py-1.5 border border-[#1C1917] rounded-full bg-[#1C1917] text-white transition-colors">Mới nhất</button>
-               <button className="px-4 py-1.5 border border-[#E7E5E4] rounded-full bg-white text-stone-500 hover:bg-stone-50 transition-colors">Gần bạn nhất</button>
-               <button className="px-4 py-1.5 border border-[#E7E5E4] rounded-full bg-white text-stone-500 hover:bg-stone-50 transition-colors">Giá thấp → cao</button>
+               {SORT_OPTIONS.map((opt) => (
+                 <button
+                   key={opt.value}
+                   type="button"
+                   aria-pressed={sortMode === opt.value}
+                   onClick={() => handleSortClick(opt.value)}
+                   className={sortMode === opt.value
+                     ? 'px-4 py-1.5 border border-[#1C1917] rounded-full bg-[#1C1917] text-white transition-colors'
+                     : 'px-4 py-1.5 border border-[#E7E5E4] rounded-full bg-white text-stone-500 hover:bg-stone-50 transition-colors'}
+                 >
+                   {opt.label}
+                 </button>
+               ))}
             </div>
           </div>
           

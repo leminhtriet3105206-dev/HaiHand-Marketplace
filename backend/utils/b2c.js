@@ -121,7 +121,8 @@ function publicUser(user) {
       description: shop.description || '',
       avatar: shop.avatar || '',
       banner: shop.banner || '',
-      address: shop.address || ''
+      // Chỉ hiện Tỉnh/Thành nơi Shop gửi hàng, không lộ địa chỉ chi tiết / địa chỉ lấy hàng
+      province: (shop.pickupAddress && shop.pickupAddress.provinceName) || ''
     } : undefined,
     rating: o.rating,
     lastActive: o.lastActive,

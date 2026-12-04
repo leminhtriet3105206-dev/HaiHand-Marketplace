@@ -1,7 +1,5 @@
-// ============================================================================
 // Cụm chức năng: Trợ lý AI: chatbot & tìm kiếm bằng ảnh
 // Lõi trợ lý AI: gọi LM Studio, embedding, tìm kiếm vector văn bản và ảnh.
-// ============================================================================
 const { ChatOpenAI, OpenAIEmbeddings } = require('@langchain/openai');
 const { HumanMessage, SystemMessage, AIMessage } = require('@langchain/core/messages');
 const { Post } = require('../models/Product');
@@ -221,7 +219,6 @@ async function vectorSearch(query, filter) {
       || (b.score + 0.15 * b.lexical) - (a.score + 0.15 * a.lexical))
     .slice(0, 20);
 }
-
 async function imageVectorSearch(image, filter, _semanticQuery = '', minScore = IMAGE_SEARCH_MIN_SCORE) {
   const queryVector = await embedImage(image);
   const { searchImageVectors } = require('./imageVectorIndex');

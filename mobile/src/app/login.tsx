@@ -31,7 +31,7 @@ export default function LoginScreen() {
     <View style={authStyles.card}>
       <Field label="Email tài khoản" value={email} onChangeText={setEmail} keyboardType="email-address" placeholder="Nhập email của bạn" error={emailError} />
       <Field label="Mật khẩu" value={password} onChangeText={setPassword} secureTextEntry showPasswordToggle placeholder="Nhập mật khẩu" error={passwordError} />
-      {error && <Notice error>{error}</Notice>}
+      {!!error && <Notice error>{error}</Notice>}
       <Pressable onPress={() => router.push('/forgot-password')}><Text style={authStyles.link}>Quên mật khẩu?</Text></Pressable>
       <Button title={busy ? 'Đang đăng nhập...' : 'Đăng nhập'} onPress={submit} disabled={busy} />
     </View>

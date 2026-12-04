@@ -10,6 +10,7 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
+      "./plugins/withCleartextTraffic",
       ["expo-location", { "locationWhenInUsePermission": "Cho phép HaiHand dùng vị trí để gợi ý địa chỉ giao hàng" }],
       [
         "expo-camera",

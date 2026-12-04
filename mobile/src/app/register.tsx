@@ -42,7 +42,7 @@ export default function RegisterScreen() {
       <Field label="Số điện thoại" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="Số điện thoại (tùy chọn)" error={errors.phone} />
       <Field label="Mật khẩu" value={password} onChangeText={setPassword} secureTextEntry placeholder="Ít nhất 6 ký tự" error={errors.password} />
       <Field label="Nhập lại mật khẩu" value={confirm} onChangeText={setConfirm} secureTextEntry placeholder="Nhập lại mật khẩu" error={errors.confirm} />
-      {error && <Notice error>{error}</Notice>}
+      {!!error && <Notice error>{error}</Notice>}
       <Button title={busy ? 'Đang tạo tài khoản...' : 'Đăng ký'} onPress={submit} disabled={busy} />
     </View>
     <Text style={authStyles.foot}>Đã có tài khoản?</Text>

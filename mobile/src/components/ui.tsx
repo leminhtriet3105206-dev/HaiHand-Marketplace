@@ -9,13 +9,15 @@ import { colors } from '../theme';
 import { Footer } from './Footer';
 import { Header } from './Header';
 
-export function Screen({ children, title, tab, scroll = true, right }: { children: ReactNode; title?: string; tab?: string; scroll?: boolean; right?: ReactNode }) {
+/** `bottom`: thanh cố định dưới đáy, nằm ngoài vùng cuộn (vd. thanh Mua ngay). */
+export function Screen({ children, title, tab, scroll = true, right, bottom }: { children: ReactNode; title?: string; tab?: string; scroll?: boolean; right?: ReactNode; bottom?: ReactNode }) {
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
       <View style={s.frame}>
-        {title && <Header title={title} right={right} />}
+        {!!title && <Header title={title} right={right} />}
         {scroll ? <ScrollView style={s.flex} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView> : <View style={[s.flex, s.content]}>{children}</View>}
-        {tab && <Footer active={tab} />}
+        {bottom}
+        {!!tab && <Footer active={tab} />}
       </View>
     </SafeAreaView>
   );
@@ -95,7 +97,7 @@ export function ProductList({ products, favorites, onFavorite, header, footer, o
 }
 
 export function RowLink({ label, icon, href, detail }: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; detail?: string }) {
-  return <Pressable onPress={() => router.push(href)} style={s.rowLink}><Ionicons name={icon} size={22} color={colors.orange} /><Text style={s.rowLabel}>{label}</Text>{detail && <Text style={s.rowDetail}>{detail}</Text>}<Ionicons name="chevron-forward" size={18} color={colors.muted} /></Pressable>;
+  return <Pressable onPress={() => router.push(href)} style={s.rowLink}><Ionicons name={icon} size={22} color={colors.orange} /><Text style={s.rowLabel}>{label}</Text>{!!detail && <Text style={s.rowDetail}>{detail}</Text>}<Ionicons name="chevron-forward" size={18} color={colors.muted} /></Pressable>;
 }
 
 const s = StyleSheet.create({

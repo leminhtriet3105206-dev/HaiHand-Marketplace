@@ -54,7 +54,7 @@ export default function EditProfileScreen() {
       <Field label="Số điện thoại" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
       <Field label="Địa chỉ" value={address} onChangeText={setAddress} />
       <Field label="Giới thiệu" value={bio} onChangeText={setBio} multiline />
-      {error && <Notice error>{error}</Notice>}
+      {!!error && <Notice error>{error}</Notice>}
       <Button title={busy ? 'Đang lưu...' : 'Lưu thay đổi'} onPress={save} disabled={busy || !name.trim()} />
     </>}
   </Screen>;

@@ -34,7 +34,7 @@ function CategoryArtwork({ category }: { category: Category }) {
   const [imageFailed, setImageFailed] = useState(false);
   const uri = imageUrl(category.image);
   return <View style={s.categoryIcon}>
-    {uri && !imageFailed
+    {!!uri && !imageFailed
       ? <Image source={{ uri }} style={s.categoryImage} onError={() => setImageFailed(true)} />
       : <MaterialCommunityIcons name={icons[category.name] || 'shape-outline'} size={27} color={colors.orange} />}
   </View>;
@@ -149,7 +149,6 @@ export default function HomeScreen() {
 
   return <SafeAreaView style={s.safe} edges={['top', 'bottom']}><View style={s.page}>
     <HomeHeader query={query} onChangeQuery={setQuery} onSearch={search} cartCount={cartCount} unreadCount={unreadCount} />
-    #gọi component
     <ProductList products={!loading && !error ? products : []} favorites={favorites} onFavorite={toggleFavorite} onEndReached={() => void loadMore()} contentContainerStyle={s.content} footer={
       loadingMore ? <ActivityIndicator color={colors.orange} style={s.listFooter} /> : moreError ? <Pressable onPress={() => void loadMore(true)} style={s.listFooter}><Text style={s.more}>Tải thêm thất bại. Chạm để thử lại.</Text></Pressable> : null
     } header={<>

@@ -30,7 +30,7 @@ export default function ChangePasswordScreen() {
       <Field label="Mật khẩu hiện tại" value={oldPassword} onChangeText={setOldPassword} secureTextEntry />
       <Field label="Mật khẩu mới" value={newPassword} onChangeText={setNewPassword} secureTextEntry />
       <Field label="Nhập lại mật khẩu mới" value={confirm} onChangeText={setConfirm} secureTextEntry />
-      {error && <Notice error>{error}</Notice>}{message && <Notice>{message}</Notice>}
+      {!!error && <Notice error>{error}</Notice>}{!!message && <Notice>{message}</Notice>}
       <Button title={busy ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'} onPress={submit} disabled={busy || !oldPassword || !newPassword || !confirm} />
     </>}
   </Screen>;

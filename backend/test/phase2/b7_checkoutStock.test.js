@@ -33,12 +33,12 @@ describe('B7 – checkout & kho', () => {
     expect(fakes.Order.all()).toHaveLength(0);
   });
 
-  test('COD trừ kho nguyên tử, hết hàng -> out_of_stock, đơn đánh dấu stockDeducted', async () => {
+  test('COD trừ kho nguyên tử, hết hàng -> sold, đơn đánh dấu stockDeducted', async () => {
     const p = seedProduct(fakes, ctx.seller, { stockQuantity: 2, quantity: 2 });
     const res = await checkout(ctx.buyer, { items: [{ productId: p._id, quantity: 2 }], paymentMethod: 'COD' });
     expect(res.status).toBe(200);
     expect(fakes.Post.raw(p._id).stockQuantity).toBe(0);
-    expect(fakes.Post.raw(p._id).status).toBe('out_of_stock');
+    expect(fakes.Post.raw(p._id).status).toBe('sold');
     expect(fakes.Order.all()[0].stockDeducted).toBe(true);
   });
 
@@ -83,6 +83,28 @@ describe('B7 – checkout & kho', () => {
     const res2 = await checkout(ctx.buyer, { items: [{ productId: orphan._id, quantity: 1 }], paymentMethod: 'COD' });
     expect(res2.status).toBe(400);
     expect(fakes.Order.all()).toHaveLength(0);
+  });
+
+  test('shop chưa được duyệt -> không tạo đơn (VNPAY lẫn COD), kho giữ nguyên', async () => {
+    const shop = fakes.User.raw(ctx.seller._id);
+    shop.isSeller = false;
+    shop.sellerStatus = 'none';
+    const p = seedProduct(fakes, ctx.seller);
+    for (const paymentMethod of ['VNPAY', 'COD']) {
+      const res = await checkout(ctx.buyer, { items: [{ productId: p._id, quantity: 1 }], paymentMethod });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/chưa được duyệt/);
+    }
+    expect(fakes.Order.all()).toHaveLength(0);
+    expect(fakes.PaymentSession.all()).toHaveLength(0);
+    expect(fakes.Post.raw(p._id).stockQuantity).toBe(5);
+
+    shop.isSeller = true;
+    shop.sellerStatus = 'approved';
+    const ok = await checkout(ctx.buyer, { items: [{ productId: p._id, quantity: 1 }], paymentMethod: 'VNPAY' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.paymentUrl).toBeTruthy();
+    expect(fakes.Order.all()[0].sellerId.toString()).toBe(ctx.seller._id.toString());
   });
 
   test('phương thức thanh toán lạ hoặc đang tắt -> 400', async () => {

@@ -19,6 +19,7 @@ const { buildVnpayPaymentUrl, normalizeIp } = require('../utils/vnpay');
 const { recordServerEvent } = require('../services/behaviorAnalysisService');
 const { trackServerEvent } = require('../tracking/track');
 const { getPlatformFeePercent, computeOrderFees, orderSellerReceive } = require('../utils/fees');
+const { isApprovedSeller } = require('../utils/sellerBackfill');
 
 const PAYMENT_METHODS = ['COD', 'VNPAY', 'HAIPAY'];
 const METHOD_FLAG = { COD: 'codEnabled', VNPAY: 'vnpayEnabled', HAIPAY: 'haipayEnabled' };
@@ -55,7 +56,7 @@ async function releaseStock(lines) {
   for (const line of lines) {
     await Post.updateOne({ _id: line.productId }, { $inc: { stockQuantity: line.quantity, quantity: line.quantity } });
     // Hết hàng do đơn này -> mở bán lại; sản phẩm chờ duyệt / bị ẩn giữ nguyên
-    await Post.updateOne({ _id: line.productId, status: 'out_of_stock', stockQuantity: { $gt: 0 } }, { $set: { status: 'active' } });
+    await Post.updateOne({ _id: line.productId, status: { $in: ['out_of_stock', 'sold'] }, stockQuantity: { $gt: 0 } }, { $set: { status: 'active' } });
   }
 }
 
@@ -88,7 +89,7 @@ async function markSoldOut(productIds) {
   if (!productIds.length) return;
   await Post.updateMany(
     { _id: { $in: productIds }, stockQuantity: { $lte: 0 }, status: { $in: CATALOG_VISIBLE } },
-    { $set: { status: 'out_of_stock' } }
+    { $set: { status: 'sold' } }
   );
 }
 
@@ -364,6 +365,18 @@ async function processCheckout(req, res) {
     const sellerIds = Object.keys(groupsBySeller);
     if (sellerIds.length === 0) {
       return res.status(400).json({ message: 'Không thể khởi tạo nhóm sản phẩm theo người bán' });
+    }
+
+    // Chỉ bán cho shop đã được duyệt: shop chưa duyệt bị chặn khỏi Kênh Người Bán,
+    // nên đơn (kể cả đã thanh toán VNPay) sẽ không có ai nhìn thấy để xử lý.
+    const sellerUsers = await User.find({ _id: { $in: sellerIds } }).select('isSeller sellerStatus');
+    const approvedSellerIds = new Set(sellerUsers.filter(isApprovedSeller).map((u) => String(u._id)));
+    const unapprovedSellerId = sellerIds.find((id) => !approvedSellerIds.has(id));
+    if (unapprovedSellerId) {
+      const p = groupsBySeller[unapprovedSellerId][0].product;
+      return res.status(400).json({
+        message: `Sản phẩm "${displayProductName(p)}" thuộc shop chưa được duyệt bán hàng nên tạm thời chưa thể đặt mua.`
+      });
     }
 
     // 4. Calculate dynamic shipping fee per seller package

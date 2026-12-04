@@ -63,7 +63,7 @@ export default function CartScreen() {
         </View>;
       })}
       {!!items.length && <View style={s.summary}><Text style={s.heading}>Tạm tính</Text><Text style={s.total}>{formatPrice(total)}</Text><Text style={s.muted}>Phí vận chuyển được tính ở bước thanh toán.</Text><Button title={`Thanh toán (${selected.length})`} disabled={!selected.length} onPress={() => router.push({ pathname: '/checkout', params: { ids: selected.join(',') } })} /></View>}
-      {error && <Notice error>{error}</Notice>}
+      {!!error && <Notice error>{error}</Notice>}
     </>}
   </Screen>;
 }

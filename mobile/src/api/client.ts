@@ -1,16 +1,26 @@
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 import type { Product, User } from '../domain/models';
 
 export type { CartItem, Product, User } from '../domain/models';
 
-const defaultHost = Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
+// In development, reach the backend on the same PC that serves Metro (works for the
+// emulator and for a physical phone on the same Wi-Fi without editing .env).
+const metroHost = __DEV__ && Platform.OS !== 'web' ? Constants.expoConfig?.hostUri?.split(':')[0] : undefined;
+const defaultHost = metroHost
+  ? `http://${metroHost}:4000`
+  : Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
 const configuredHost = process.env.EXPO_PUBLIC_API_URL || defaultHost;
-// 10.0.2.2 is only reachable from the Android Emulator; browsers need localhost.
-const browserHost = Platform.OS === 'web' && configuredHost.includes('10.0.2.2')
+const loopbackHost = /\/\/(10\.0\.2\.2|localhost|127\.0\.0\.1)(?=[:/]|$)/;
+const resolvedHost = Platform.OS === 'web'
+  // 10.0.2.2 is only reachable from the Android Emulator; browsers need localhost.
   ? configuredHost.replace('10.0.2.2', 'localhost')
-  : configuredHost;
-export const API_URL = browserHost.replace(/\/$/, '');
+  // 10.0.2.2/localhost are unreliable from Expo Go; use the PC that serves Metro instead.
+  : metroHost ? configuredHost.replace(loopbackHost, `//${metroHost}`) : configuredHost;
+export const API_URL = resolvedHost.replace(/\/$/, '');
+// Release builds require HTTPS unless explicitly opted out (local/LAN demo backends).
+const ALLOW_HTTP = process.env.EXPO_PUBLIC_ALLOW_HTTP === 'true';
 
 export type Category = { _id: string; name: string; image?: string; icon?: string };
 export type Message = {
@@ -42,7 +52,7 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  if (!__DEV__ && !API_URL.startsWith('https://')) {
+  if (!__DEV__ && !ALLOW_HTTP && !API_URL.startsWith('https://')) {
     throw new Error('Bản phát hành cần EXPO_PUBLIC_API_URL sử dụng HTTPS.');
   }
   const { body, token, headers, signal, timeoutMs, ...rest } = options;

@@ -7,6 +7,7 @@
 const mongoose = require('mongoose');
 const { app, server, io } = require('./app');
 const User = require('./models/User');
+const { approveProductOwners, MISSING_SELLER_STATUS } = require('./utils/sellerBackfill');
 
 const DB_URL = process.env.MONGO_URI || process.env.MONGODB_URI;
 
@@ -23,8 +24,14 @@ const connectDB = async () => {
     await mongoose.connect(primaryUri);
     console.log('✅ Đã kết nối MongoDB Atlas thành công!');
     try {
+      // Tài khoản cũ đang có sản phẩm -> duyệt seller trước, nếu không chủ shop sẽ bị
+      // khóa khỏi Kênh Người Bán và không thấy đơn khách đã đặt / thanh toán.
+      const approvedOwners = await approveProductOwners({ filter: MISSING_SELLER_STATUS });
+      if (approvedOwners.length) {
+        console.log(`B2C: đã duyệt seller cho ${approvedOwners.length} chủ sản phẩm cũ.`);
+      }
       await User.updateMany(
-        { $or: [{ sellerStatus: { $exists: false } }, { sellerStatus: null }] },
+        MISSING_SELLER_STATUS,
         { $set: { isSeller: false, sellerStatus: 'none' } }
       );
     } catch (migrateErr) {

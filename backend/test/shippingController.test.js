@@ -52,7 +52,8 @@ describe('POST /api/seller/orders/:orderId/ship - Tạo đơn giao hàng GHN', (
     process.env = {
       ...originalEnv,
       GHN_TOKEN: 'mock_ghn_token_123',
-      GHN_SHOP_ID: 'mock_shop_id_456'
+      GHN_SHOP_ID: 'mock_shop_id_456',
+      GHN_API_URL: ''
     };
   });
 
@@ -72,6 +73,9 @@ describe('POST /api/seller/orders/:orderId/ship - Tạo đơn giao hàng GHN', (
       trackingCode: '',
       shippingCode: '',
       status: 'Pending',
+      itemsSubtotal: 250000,
+      shippingFee: 30000,
+      totalPrice: 280000,
       shippingAddress: {
         fullName: 'Nguyễn Văn A',
         phone: '0987654321',
@@ -80,8 +84,8 @@ describe('POST /api/seller/orders/:orderId/ship - Tạo đơn giao hàng GHN', (
         districtId: 1442
       },
       orderItems: [
-        { name: 'Áo thun HaiHand', quantity: 2, weight: 250 },
-        { name: 'Nón lưỡi trai', quantity: 1, weight: 150 }
+        { name: 'Áo thun HaiHand', quantity: 2, weight: 250, price: 100000 },
+        { name: 'Nón lưỡi trai', quantity: 1, weight: 150, price: 50000 }
       ],
       shipment: {},
       save: jest.fn().mockResolvedValue(true)
@@ -122,7 +126,10 @@ describe('POST /api/seller/orders/:orderId/ship - Tạo đơn giao hàng GHN', (
     expect(callUrl).toBe('https://dev-online-gateway.ghn.vn/shiip/public-api/v2/shipping-order/create');
     expect(callConfig.headers.Token).toBe('mock_ghn_token_123');
     expect(callConfig.headers.ShopId).toBe('mock_shop_id_456');
-    expect(callPayload.payment_type_id).toBe(2);
+    // Shop trả phí GHN (người mua đã trả phí ship trong tổng đơn); đơn COD thu hộ đúng tổng đơn
+    expect(callPayload.payment_type_id).toBe(1);
+    expect(callPayload.cod_amount).toBe(280000);
+    expect(callPayload.insurance_value).toBe(250000);
     expect(callPayload.required_note).toBe('KHONGCHOXEMHANG');
     expect(callPayload.to_name).toBe('Nguyễn Văn A');
     expect(callPayload.to_phone).toBe('0987654321');
@@ -138,8 +145,8 @@ describe('POST /api/seller/orders/:orderId/ship - Tạo đơn giao hàng GHN', (
     expect(callPayload.width).toBe(15);
     expect(callPayload.height).toBe(15);
     expect(callPayload.items).toEqual([
-      { name: 'Áo thun HaiHand', quantity: 2, weight: 250 },
-      { name: 'Nón lưỡi trai', quantity: 1, weight: 150 }
+      { name: 'Áo thun HaiHand', quantity: 2, weight: 250, price: 100000 },
+      { name: 'Nón lưỡi trai', quantity: 1, weight: 150, price: 50000 }
     ]);
 
     // Kiểm tra cập nhật DB Order: B4 đi qua transitionOrder(Processing) của người bán
@@ -153,6 +160,55 @@ describe('POST /api/seller/orders/:orderId/ship - Tạo đơn giao hàng GHN', (
     expect(tOpts.set.shipment.provider).toBe('ghn');
     expect(tOpts.set.shipment.fee).toBe(28000);
     expect(res.body.order.status).toBe('Processing');
+  });
+
+  describe('Tiền thu hộ (COD) trên vận đơn GHN', () => {
+    const baseOrder = (extra) => ({
+      _id: '66a123456789abcdef0123aa',
+      sellerId: SELLER_ID,
+      status: 'Pending',
+      shippingAddress: { fullName: 'B', phone: '0987654321', street: '1 A', wardCode: '20308', districtId: 1442 },
+      orderItems: [{ name: 'Áo', quantity: 1, weight: 300, price: 120000 }],
+      itemsSubtotal: 120000,
+      shippingFee: 25000,
+      ...extra
+    });
+    const ok = { data: { code: 200, data: { order_code: 'GHN_COD_1', total_fee: 25000 } } };
+
+    test('đơn đã trả trước (escrow) -> cod_amount = 0, vẫn để Shop trả phí GHN', async () => {
+      Order.findById.mockReturnValue({ populate: jest.fn().mockResolvedValue(baseOrder({ paymentMethod: 'VNPAY', paymentStatus: 'escrow', totalPrice: 145000 })) });
+      axios.post.mockResolvedValue(ok);
+      const res = await request(app).post('/api/seller/orders/66a123456789abcdef0123aa/ship');
+      expect(res.status).toBe(200);
+      const [, payload] = axios.post.mock.calls[0];
+      expect(payload.cod_amount).toBe(0);
+      expect(payload.payment_type_id).toBe(1);
+    });
+
+    test('đơn COD không có tổng tiền -> 400, không gọi GHN', async () => {
+      Order.findById.mockReturnValue({ populate: jest.fn().mockResolvedValue(baseOrder({ paymentMethod: 'COD', totalPrice: 0 })) });
+      const res = await request(app).post('/api/seller/orders/66a123456789abcdef0123aa/ship');
+      expect(res.status).toBe(400);
+      expect(axios.post).not.toHaveBeenCalled();
+    });
+
+    test('đơn COD vượt 50.000.000đ -> 400, không gọi GHN', async () => {
+      Order.findById.mockReturnValue({ populate: jest.fn().mockResolvedValue(baseOrder({ paymentMethod: 'COD', totalPrice: 50000001 })) });
+      const res = await request(app).post('/api/seller/orders/66a123456789abcdef0123aa/ship');
+      expect(res.status).toBe(400);
+      expect(axios.post).not.toHaveBeenCalled();
+    });
+
+    test('GHN_API_URL đổi được địa chỉ API (production)', async () => {
+      process.env.GHN_API_URL = 'https://online-gateway.ghn.vn/shiip/public-api/';
+      Order.findById.mockReturnValue({ populate: jest.fn().mockResolvedValue(baseOrder({ paymentMethod: 'COD', totalPrice: 145000 })) });
+      axios.post.mockResolvedValue(ok);
+      const res = await request(app).post('/api/seller/orders/66a123456789abcdef0123aa/ship');
+      expect(res.status).toBe(200);
+      const [url, payload] = axios.post.mock.calls[0];
+      expect(url).toBe('https://online-gateway.ghn.vn/shiip/public-api/v2/shipping-order/create');
+      expect(payload.cod_amount).toBe(145000);
+    });
   });
 
   test('B4: người bán khác -> 403, không gọi GHN', async () => {
@@ -278,6 +334,7 @@ describe('POST /api/seller/orders/:orderId/ship - Tạo đơn giao hàng GHN', (
       sellerId: SELLER_ID,
       status: 'Pending',
       paymentMethod: 'COD',
+      totalPrice: 350000,
       shippingAddress: {
         fullName: 'Phạm Văn D',
         phone: '0912345678',

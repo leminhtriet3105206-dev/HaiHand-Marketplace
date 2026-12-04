@@ -19,13 +19,7 @@ const { escapeRegex } = require('../middleware/validate');
 const Review = require('../models/Review');
 const Follow = require('../models/Follow');
 const { requireSelfParam } = require('../middleware/adminGuards');
-
-// Sản phẩm hiện trên trang Shop / hồ sơ công khai: đã duyệt, đang bán hoặc tạm hết hàng, không bị ẩn
-const PUBLIC_LISTING_FILTER = {
-  status: { $in: ['active', 'APPROVED', 'out_of_stock'] },
-  adminHidden: { $ne: true },
-  sellerHidden: { $ne: true }
-};
+const { PUBLIC_LISTING_FILTER, findShops, suggest } = require('../services/searchService');
 
 module.exports = function createUsersRouter({ sendAdminNotification, sendNotification, upload }) {
   const router = express.Router();
@@ -111,32 +105,17 @@ module.exports = function createUsersRouter({ sendAdminNotification, sendNotific
   // Trả thông tin công khai (publicUser) + số sản phẩm đang bán.
   router.get('/api/shops/search', async (req, res) => {
     try {
-      const raw = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-      if (!raw) return res.status(200).json([]);
-      const query = escapeRegex(raw.slice(0, 50));
       const limit = Math.min(20, Math.max(1, parseInt(req.query.limit, 10) || 6));
-      const shops = await User.find({
-        isSeller: true,
-        sellerStatus: 'approved',
-        isDeleted: { $ne: true },
-        isBanned: { $ne: true },
-        status: { $ne: 'locked' },
-        $or: [
-          { 'shopInfo.shopName': { $regex: query, $options: 'i' } },
-          { name: { $regex: query, $options: 'i' } }
-        ]
-      }).select('name avatar isSeller sellerStatus shopInfo rating lastActive createdAt').limit(limit);
-
-      const result = [];
-      for (const shop of shops) {
-        const productCount = await Post.countDocuments({
-          $or: [{ author: shop._id }, { sellerId: shop._id }],
-          ...PUBLIC_LISTING_FILTER
-        });
-        result.push({ ...publicUser(shop), productCount });
-      }
-      res.status(200).json(result);
+      res.status(200).json(await findShops(req.query.q, limit));
     } catch (error) { res.status(500).json({ message: 'Lỗi server khi tìm Shop' }); }
+  });
+
+  // ---------- Gợi ý khi gõ ở ô tìm kiếm (công khai) ----------
+  router.get('/api/search/suggest', async (req, res) => {
+    try {
+      res.set('Cache-Control', 'public, max-age=30');
+      res.status(200).json(await suggest(req.query.q));
+    } catch (error) { res.status(500).json({ message: 'Lỗi server khi gợi ý tìm kiếm' }); }
   });
 
   router.get('/api/users/public-profile/:userId', async (req, res) => {

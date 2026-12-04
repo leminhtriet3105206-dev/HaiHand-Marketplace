@@ -77,3 +77,34 @@ describe('Trang Shop & tìm Shop', () => {
     expect(out.shopInfo.province).toBe('Hồ Chí Minh');
   });
 });
+
+describe('Gợi ý khi gõ: GET /api/search/suggest', () => {
+  let shop;
+  beforeEach(() => {
+    resetAll();
+    shop = fakes.User.seed({ name: 'Bán Iphone', isSeller: true, sellerStatus: 'approved', email: 'x@y.vn', shopInfo: { shopName: 'iPhone Cũ Giá Rẻ' } });
+    seedProduct(fakes, shop, { title: 'iPhone 13 Pro Max 256GB', name: 'iPhone 13 Pro Max 256GB', status: 'active', soldCount: 2 });
+    seedProduct(fakes, shop, { title: 'Ốp lưng iPhone 14', name: 'Ốp lưng iPhone 14', status: 'active', soldCount: 9 });
+    seedProduct(fakes, shop, { title: 'iPhone 11 chờ duyệt', name: 'iPhone 11 chờ duyệt', status: 'pending' });
+    seedProduct(fakes, shop, { title: 'iPhone 12 bị ẩn', name: 'iPhone 12 bị ẩn', status: 'active', adminHidden: true });
+    seedProduct(fakes, shop, { title: 'Áo khoác', name: 'Áo khoác', status: 'active' });
+  });
+
+  test('trả từ khóa, sản phẩm đang bán (tên bắt đầu bằng từ khóa xếp trước) và Shop', async () => {
+    const res = await request(app).get('/api/search/suggest').query({ q: 'iphone' });
+    expect(res.status).toBe(200);
+    expect(res.body.products.map((p) => p.title)).toEqual(['iPhone 13 Pro Max 256GB', 'Ốp lưng iPhone 14']);
+    expect(Object.keys(res.body.products[0]).sort()).toEqual(['_id', 'image', 'location', 'price', 'title']);
+    expect(res.body.keywords).toEqual(expect.arrayContaining(['iphone 13 pro max 256gb', 'iphone 14']));
+    expect(res.body.shops).toHaveLength(1);
+    expect(res.body.shops[0].shopInfo.shopName).toBe('iPhone Cũ Giá Rẻ');
+    expect(JSON.stringify(res.body)).not.toContain('x@y.vn');
+  });
+
+  test('từ khóa rỗng / chỉ khoảng trắng -> rỗng; ký tự regex không lỗi', async () => {
+    expect((await request(app).get('/api/search/suggest').query({ q: '   ' })).body).toEqual({ keywords: [], products: [], shops: [] });
+    const res = await request(app).get('/api/search/suggest').query({ q: '(iphone' });
+    expect(res.status).toBe(200);
+    expect(res.body.products).toEqual([]);
+  });
+});

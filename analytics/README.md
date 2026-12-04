@@ -1,5 +1,11 @@
 # HaiHand Product Analytics (Python Pipeline)
 
+> **Từ 12/2026:** trang admin `/admin/analytics` không còn đọc các bảng `analytics_*` do pipeline này ghi.
+> Backend tính trực tiếp từ `analytics_events` (bỏ `synthetic: true`), `orders`, `posts`, `users`
+> (`backend/services/productAnalyticsService.js`), cache 30 giây, có tab Trực tiếp và xuất CSV.
+> Pipeline Python vẫn dùng được để phân tích ngoài (KMeans, sản phẩm liên quan). Dữ liệu mô phỏng cũ có thể
+> dọn bằng `python -m analytics.seed_demo --purge-synthetic`; trang admin đã tự bỏ qua dữ liệu này.
+
 ## 1. Cài đặt & chạy thủ công
 
 ```bash

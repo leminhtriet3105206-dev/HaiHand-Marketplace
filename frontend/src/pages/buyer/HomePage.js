@@ -117,7 +117,7 @@ export default function HomePage() {
     }
   }, [user?._id, API_URL]);
 
-  const fetchPosts = useCallback(async (currentPage = 1, currentCategory = 'Tất cả', currentKeyword = '', loc = 'Tất cả khu vực') => {
+  const fetchPosts = useCallback(async (currentPage = 1, currentCategory = 'Tất cả', currentKeyword = '', loc = 'Tất cả khu vực', { trackSearch = false } = {}) => {
     if (currentPage === 1) setIsLoadingPosts(true);
     else setIsLoadingMore(true);
 
@@ -140,6 +140,11 @@ export default function HomePage() {
 
       if (currentPage === 1) setPosts(data);
       else setPosts(prev => [...prev, ...data]);
+
+      // Product analytics: ghi lượt tìm sau khi có kết quả để admin thấy đúng từ khóa "không có kết quả"
+      if (trackSearch && currentKeyword && currentKeyword.trim()) {
+        trackAnalytics('search', { query: currentKeyword.trim(), resultCount: Array.isArray(data) ? data.length : 0 });
+      }
       
       setHasMore(data.length === 10);
     } catch (error) {
@@ -198,10 +203,9 @@ export default function HomePage() {
     setKeyword(searchKeyword);
     setSelectedCategory('Kết quả tìm kiếm');
     setPage(1);
-    fetchPosts(1, 'Kết quả tìm kiếm', searchKeyword, locationFilter);
+    fetchPosts(1, 'Kết quả tìm kiếm', searchKeyword, locationFilter, { trackSearch: true });
     if (searchKeyword && searchKeyword.trim()) {
       trackEvent({ type: 'search', query: searchKeyword.trim(), source: 'home' });
-      trackAnalytics('search', { query: searchKeyword.trim() });
     }
   }, [locationFilter, fetchPosts]);
 

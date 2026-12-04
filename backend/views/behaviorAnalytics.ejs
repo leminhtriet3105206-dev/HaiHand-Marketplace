@@ -1,4 +1,5 @@
 <!-- BEHAVIOR ANALYTICS CONTENT (Rendered inside AdminLayout) -->
+<% if (!locals.partial) { %>
 <div class="space-y-8 animate-fade-in">
     <!-- Header & Period Filter -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -12,26 +13,30 @@
                 </span>
             </div>
             <p class="text-slate-500 dark:text-slate-400 text-xs mt-1 font-medium">
-                Dữ liệu thời gian thực về hành vi duyệt web, phễu chuyển đổi và hiệu quả các khối gợi ý cá nhân hóa.
+                Sự kiện hành vi thật (UserEvent) cho phễu và các khối gợi ý cá nhân hóa, không tính dữ liệu demo. Tự làm mới mỗi 30 giây.
             </p>
         </div>
 
-        <!-- Period Toggle Buttons -->
-        <div class="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl self-start sm:self-auto">
-            <a 
-                href="/admin/behavior-analytics?days=7" 
-                class="px-4 py-1.5 rounded-xl text-xs font-bold transition-all <%= days === 7 ? 'bg-purple-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-300 hover:text-purple-600' %>"
-            >
-                7 Ngày Qua
-            </a>
-            <a 
-                href="/admin/behavior-analytics?days=30" 
-                class="px-4 py-1.5 rounded-xl text-xs font-bold transition-all <%= days === 30 ? 'bg-purple-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-300 hover:text-purple-600' %>"
-            >
-                30 Ngày Qua
-            </a>
+        <!-- Period Toggle Buttons + Refresh -->
+        <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <div class="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl">
+                <% [[1, '24 giờ qua'], [7, '7 ngày qua'], [30, '30 ngày qua']].forEach(([d, label]) => { %>
+                    <a href="/admin/behavior-analytics?days=<%= d %>" class="px-4 py-1.5 rounded-xl text-xs font-bold transition-all <%= days === d ? 'bg-purple-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-300 hover:text-purple-600' %>"><%= label %></a>
+                <% }) %>
+            </div>
+            <label class="px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-2 cursor-pointer select-none">
+                <input type="checkbox" id="behaviorAutoRefresh" class="accent-purple-600" checked />
+                <span>Tự làm mới</span>
+            </label>
+            <button type="button" id="behaviorRefreshBtn" class="px-3.5 py-2 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-xs font-bold flex items-center gap-2">
+                <i class="fas fa-sync-alt" id="behaviorRefreshIcon"></i><span>Làm mới</span>
+            </button>
         </div>
     </div>
+
+    <div id="behaviorContent" class="space-y-8">
+<% } %>
+    <p class="text-[11px] font-semibold text-slate-400 -mt-4">Cập nhật lúc: <strong class="text-slate-600 dark:text-slate-300"><%= new Date(generatedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) %></strong> · Khoảng: <%= days === 1 ? '24 giờ qua' : days + ' ngày qua' %></p>
 
     <!-- 1. KPI Top Summary Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -68,7 +73,7 @@
             <div class="flex items-center justify-between mb-3">
                 <span class="text-slate-400 text-xs font-bold uppercase tracking-wider">Đơn đặt hàng</span>
                 <div class="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 flex items-center justify-center font-bold">
-                    <i class="fas fa-box-check"></i>
+                    <i class="fas fa-box"></i>
                 </div>
             </div>
             <h3 class="text-2xl font-black text-slate-800 dark:text-white">
@@ -203,7 +208,7 @@
             <h3 class="text-base font-extrabold text-slate-900 dark:text-white mb-1 flex items-center gap-2">
                 <span>🔥</span> Top Sản Phẩm Xem Nhiều Nhất
             </h3>
-            <p class="text-xs text-slate-400 mb-4">Các tin đăng thu hút nhiều lượt xem nhất trong <%= days %> ngày qua.</p>
+            <p class="text-xs text-slate-400 mb-4">Các tin đăng thu hút nhiều lượt xem nhất trong <%= days === 1 ? '24 giờ' : days + ' ngày' %> qua.</p>
 
             <div class="space-y-3">
                 <% if (topProducts.length === 0) { %>
@@ -302,5 +307,41 @@
             </div>
         </div>
     </div>
+<% if (!locals.partial) { %>
+    </div>
 </div>
 
+<script>
+(function () {
+    const box = document.getElementById('behaviorContent');
+    if (!box) return;
+    const toggle = document.getElementById('behaviorAutoRefresh');
+    const icon = document.getElementById('behaviorRefreshIcon');
+    let busy = false;
+    async function refresh() {
+        if (busy) return;
+        busy = true;
+        icon.classList.add('fa-spin');
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('partial', '1');
+            const res = await fetch(url.toString(), { cache: 'no-store', credentials: 'same-origin' });
+            if (res.redirected || res.status === 401 || res.status === 403) { window.location.reload(); return; }
+            if (res.ok) box.innerHTML = await res.text();
+        } catch (e) {
+            /* giữ nguyên số liệu cũ khi mất mạng */
+        } finally {
+            busy = false;
+            icon.classList.remove('fa-spin');
+        }
+    }
+    document.getElementById('behaviorRefreshBtn').addEventListener('click', refresh);
+    setInterval(() => {
+        if (toggle.checked && document.visibilityState === 'visible') refresh();
+    }, 30000);
+    document.addEventListener('visibilitychange', () => {
+        if (toggle.checked && document.visibilityState === 'visible') refresh();
+    });
+})();
+</script>
+<% } %>

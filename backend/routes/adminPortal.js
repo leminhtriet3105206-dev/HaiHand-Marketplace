@@ -108,7 +108,8 @@ function createAdminPortalRouter({
     const isApi =
       req.originalUrl.startsWith('/api/') ||
       req.path.startsWith('/api/') ||
-      req.originalUrl.startsWith('/admin/analytics/api/');
+      req.originalUrl.startsWith('/admin/analytics/api/') ||
+      (req.path === '/admin/behavior-analytics' && req.query.partial === '1');
     const user = req.session && req.session.user;
 
     if (!user) {
@@ -967,13 +968,15 @@ function createAdminPortalRouter({
 
   // ---------- Phân tích hành vi ----------
   // --- BEHAVIOR ANALYTICS (AI RECOMMENDATIONS) ---
-  router.get('/admin/behavior-analytics', checkLogin, async (req, res) => {
-    try {
-      const days = parseInt(req.query.days, 10) === 30 ? 30 : 7;
+  // Đọc UserEvent thật (bỏ dữ liệu demo của scripts/seed/seed-behavior-demo.js: anonymousId anon_demo_*).
+  const NOT_DEMO = { $not: /^anon_demo_/ };
+  const BEHAVIOR_DAYS = new Set([1, 7, 30]);
+
+  async function computeBehaviorAnalytics(days) {
       const sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
       const funnelStats = await UserEvent.aggregate([
-        { $match: { createdAt: { $gte: sinceDate }, type: { $in: ['product_view', 'cart_add', 'purchase'] } } },
+        { $match: { createdAt: { $gte: sinceDate }, anonymousId: NOT_DEMO, type: { $in: ['product_view', 'cart_add', 'purchase'] } } },
         { $group: { _id: '$type', count: { $sum: 1 } } }
       ]);
 
@@ -989,7 +992,7 @@ function createAdminPortalRouter({
       const overallCr = views > 0 ? Number(((purchases / views) * 100).toFixed(2)) : 0;
 
       const recoStats = await UserEvent.aggregate([
-        { $match: { createdAt: { $gte: sinceDate }, type: { $in: ['recommendation_impression', 'recommendation_click', 'chat_product_click'] } } },
+        { $match: { createdAt: { $gte: sinceDate }, anonymousId: NOT_DEMO, type: { $in: ['recommendation_impression', 'recommendation_click', 'chat_product_click'] } } },
         { $group: { _id: { source: '$source', type: '$type' }, count: { $sum: 1 } } }
       ]);
 
@@ -1015,7 +1018,7 @@ function createAdminPortalRouter({
       }));
 
       const topViewAgg = await UserEvent.aggregate([
-        { $match: { createdAt: { $gte: sinceDate }, type: 'product_view', productId: { $ne: null } } },
+        { $match: { createdAt: { $gte: sinceDate }, anonymousId: NOT_DEMO, type: 'product_view', productId: { $ne: null } } },
         { $group: { _id: '$productId', viewCount: { $sum: 1 } } },
         { $sort: { viewCount: -1 } },
         { $limit: 10 }
@@ -1037,7 +1040,7 @@ function createAdminPortalRouter({
       });
 
       const catAgg = await UserEvent.aggregate([
-        { $match: { createdAt: { $gte: sinceDate }, category: { $ne: '', $exists: true } } },
+        { $match: { createdAt: { $gte: sinceDate }, anonymousId: NOT_DEMO, category: { $ne: '', $exists: true } } },
         { $group: { _id: '$category', count: { $sum: 1 } } },
         { $sort: { count: -1 } },
         { $limit: 8 }
@@ -1051,7 +1054,7 @@ function createAdminPortalRouter({
       }));
 
       const searchAgg = await UserEvent.aggregate([
-        { $match: { createdAt: { $gte: sinceDate }, type: 'search', query: { $ne: '', $exists: true } } },
+        { $match: { createdAt: { $gte: sinceDate }, anonymousId: NOT_DEMO, type: 'search', query: { $ne: '', $exists: true } } },
         { $group: { _id: '$query', count: { $sum: 1 } } },
         { $sort: { count: -1 } },
         { $limit: 15 }
@@ -1059,24 +1062,31 @@ function createAdminPortalRouter({
       const topSearches = searchAgg.map((s) => ({ query: s._id, count: s.count }));
 
       const zeroSearchesAgg = await UserEvent.aggregate([
-        { $match: { createdAt: { $gte: sinceDate }, type: 'search', 'meta.resultsCount': 0 } },
+        { $match: { createdAt: { $gte: sinceDate }, anonymousId: NOT_DEMO, type: 'search', 'meta.resultsCount': 0 } },
         { $group: { _id: '$query', count: { $sum: 1 } } },
         { $sort: { count: -1 } },
         { $limit: 10 }
       ]);
       const zeroResultSearches = zeroSearchesAgg.map((s) => ({ query: s._id, count: s.count }));
 
-      res.render('behaviorAnalytics', {
-        active: 'behavior-analytics',
-        days,
-        funnel: { views, cartAdds, purchases, viewToCartCr, cartToPurchaseCr, overallCr },
-        recoBlocks,
-        topProducts,
-        categoryStats,
-        topSearches,
-        zeroResultSearches,
-        currentUser: req.session?.user
-      });
+      return { days, funnel: { views, cartAdds, purchases, viewToCartCr, cartToPurchaseCr, overallCr }, recoBlocks, topProducts, categoryStats, topSearches, zeroResultSearches, generatedAt: new Date() };
+  }
+
+  router.get('/admin/behavior-analytics', checkLogin, async (req, res) => {
+    try {
+      const requested = parseInt(req.query.days, 10);
+      const days = BEHAVIOR_DAYS.has(requested) ? requested : 7;
+      const data = await computeBehaviorAnalytics(days);
+      const viewData = { active: 'behavior-analytics', ...data, currentUser: req.session?.user };
+      // partial=1: chỉ trả phần nội dung để trang tự làm mới mà không tải lại cả layout
+      if (req.query.partial === '1') {
+        return req.app.render('behaviorAnalytics', { ...viewData, partial: true }, (err, html) => {
+          if (err) return res.status(500).send('Lỗi máy chủ');
+          res.set('Cache-Control', 'no-store');
+          return res.send(html);
+        });
+      }
+      return res.render('behaviorAnalytics', viewData);
     } catch (error) {
       console.error('Error in behavior analytics dashboard:', error);
       res.status(500).send('Lỗi máy chủ khi tải trang phân tích hành vi: ' + error.message);
@@ -1084,7 +1094,7 @@ function createAdminPortalRouter({
   });
 
   // --- PRODUCT ANALYTICS (6-TAB DASHBOARD) ---
-  router.use(createAnalyticsRouter({ checkLogin, User }));
+  router.use(createAnalyticsRouter({ checkLogin }));
 
   return router;
 }

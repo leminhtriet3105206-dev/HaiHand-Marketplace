@@ -26,8 +26,12 @@ export default function ProductDetailPage() {
   const [post, setPost] = useState(null);
   const [mainImage, setMainImage] = useState('');
   
+  // Đánh giá của đúng sản phẩm này (GET /api/reviews/product/:id)
   const [reviews, setReviews] = useState([]);
-  const [avgRating, setAvgRating] = useState(0);
+  const [reviewCount, setReviewCount] = useState(0);
+  const [avgRating, setAvgRating] = useState(null);
+  // Số liệu của người bán (thẻ shop bên phải)
+  const [sellerStats, setSellerStats] = useState({ avgRating: null, soldCount: 0 });
 
   const [activeTab, setActiveTab] = useState('mota'); // mota, checklist, thanhtoan
 
@@ -58,10 +62,21 @@ export default function ProductDetailPage() {
         // Track real product dwell time
         cleanupDwell = startProductDwellTracker(data, 'detail');
 
+        axios.get(`${API_URL}/api/reviews/product/${data._id}`)
+          .then((r) => {
+            setReviews(r.data.reviews || []);
+            setReviewCount(r.data.count || 0);
+            setAvgRating(r.data.avgRating);
+          })
+          .catch(() => { setReviews([]); setReviewCount(0); setAvgRating(null); });
+
         if (data.author?._id) {
             const profileRes = await axios.get(`${API_URL}/api/users/public-profile/${data.author._id}`);
-            setReviews(profileRes.data.reviews || []);
-            setAvgRating(profileRes.data.avgRating || 0);
+            const sellerReviews = profileRes.data.reviews || [];
+            setSellerStats({
+              avgRating: sellerReviews.length > 0 ? Number(profileRes.data.avgRating) : null,
+              soldCount: Number(profileRes.data.soldCount) || 0
+            });
         }
       } catch (error) {
         console.error("Lỗi tải thông tin sản phẩm:", error);
@@ -278,9 +293,9 @@ export default function ProductDetailPage() {
             {/* Reviews Section */}
             <div className="bg-white rounded-xl border border-stone-200 shadow-sm p-6">
               <div className="flex items-center justify-between mb-6">
-                <h4 className="font-bold text-lg">Đánh giá từ khách đã mua ({reviews.length})</h4>
+                <h4 className="font-bold text-lg">Đánh giá sản phẩm ({reviewCount})</h4>
                 <div className="flex items-center gap-1 bg-stone-100 px-3 py-1 rounded-full font-bold text-sm">
-                  <span className="text-[#EA580C]">★</span> {Number(avgRating) > 0 ? Number(avgRating).toFixed(1) : '5.0'} / 5.0
+                  {avgRating ? (<><span className="text-[#EA580C]">★</span> {Number(avgRating).toFixed(1)} / 5.0</>) : <span className="text-stone-500 font-medium">Chưa có đánh giá</span>}
                 </div>
               </div>
 
@@ -304,7 +319,8 @@ export default function ProductDetailPage() {
                 </div>
               ) : (
                 <div className="text-center py-6 text-stone-500">
-                  <p>Người bán này chưa có đánh giá nào.</p>
+                  <p>Sản phẩm này chưa có đánh giá nào.</p>
+                  <p className="text-xs mt-1">Đánh giá được viết bởi người đã mua và nhận hàng.</p>
                 </div>
               )}
             </div>
@@ -384,7 +400,7 @@ export default function ProductDetailPage() {
                 })()}
                 <div className="flex pt-4 text-center divide-x divide-stone-100">
                   <div className="flex-1">
-                    <p className="font-bold text-[#1C1917]">★ {Number(avgRating) > 0 ? Number(avgRating).toFixed(1) : '-'}</p>
+                    <p className="font-bold text-[#1C1917]">★ {sellerStats.avgRating ? sellerStats.avgRating.toFixed(1) : '-'}</p>
                     <p className="text-[10px] text-stone-500 text-uppercase mt-1">Đánh giá</p>
                   </div>
                   <div className="flex-1">
@@ -392,7 +408,7 @@ export default function ProductDetailPage() {
                     <p className="text-[10px] text-stone-500 text-uppercase mt-1">Phản hồi</p>
                   </div>
                   <div className="flex-1">
-                    <p className="font-bold text-[#1C1917]">{reviews.length || 0}</p>
+                    <p className="font-bold text-[#1C1917]">{sellerStats.soldCount}</p>
                     <p className="text-[10px] text-stone-500 text-uppercase mt-1">Đã bán</p>
                   </div>
                 </div>

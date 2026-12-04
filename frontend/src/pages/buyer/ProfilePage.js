@@ -27,8 +27,6 @@ export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [loading, setLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [reviewOrder, setReviewOrder] = useState(null); // C1: đơn đang đánh giá
-  const [reviewForm, setReviewForm] = useState({ rating: 5, comment: '' });
 
   // Edit profile form
   const [isEditing, setIsEditing] = useState(false);
@@ -188,28 +186,15 @@ export default function ProfilePage() {
       }
   };
 
-  // C1: đánh giá đơn đã hoàn thành
-  const handleSubmitReview = async () => {
-      if (!reviewOrder) return;
-      if (!reviewForm.comment.trim()) return toast.error('Lỗi', 'Vui lòng nhập nhận xét');
-      try {
-          await axiosClient.post('/api/reviews', { orderId: reviewOrder._id, rating: Number(reviewForm.rating), comment: reviewForm.comment.trim() });
-          setMyOrders((prev) => prev.map((o) => (o._id === reviewOrder._id ? { ...o, isReviewed: true } : o)));
-          setReviewOrder(null);
-          setReviewForm({ rating: 5, comment: '' });
-          toast.success('Cảm ơn bạn', 'Đã gửi đánh giá!');
-      } catch (err) {
-          toast.error('Lỗi', err.response?.data?.message || err.response?.data?.error || 'Không gửi được đánh giá');
-      }
-  };
-
   const handleConfirmReceived = async (orderId) => {
       if (!window.confirm('Bạn đã nhận được hàng và hài lòng với đơn này?')) return;
       try {
           const res = await axiosClient.put(`/api/orders/${orderId}/receive`);
           const updated = res.data && res.data.order;
           setMyOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, ...(updated || {}), status: (updated && updated.status) || 'Completed', canonicalStatus: undefined } : o)));
-          toast.success('Cảm ơn bạn', 'Đã xác nhận nhận hàng!');
+          toast.success('Cảm ơn bạn', 'Đã xác nhận nhận hàng! Hãy đánh giá sản phẩm nhé.');
+          // Luồng sau khi mua: nhận hàng xong chuyển sang trang đánh giá sản phẩm của đơn
+          navigate(`/orders/${orderId}/review`);
       } catch (err) {
           toast.error('Lỗi', err.response?.data?.message || 'Không xác nhận được đơn hàng');
       }
@@ -577,14 +562,14 @@ export default function ProfilePage() {
                                                     Hủy đơn
                                                 </button>
                                             )}
-                                            {st === 'Completed' && !order.isReviewed && (
+                                            {st === 'Completed' && (
                                                 <button
                                                     type="button"
-                                                    onClick={() => { setReviewOrder(order); setReviewForm({ rating: 5, comment: '' }); }}
+                                                    onClick={() => navigate(`/orders/${order._id}/review`)}
                                                     className="px-3.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-xl text-xs font-bold transition-colors"
                                                 >
                                                     <i className="fas fa-star mr-1.5"></i>
-                                                    Đánh giá
+                                                    {order.isReviewed ? 'Xem đánh giá' : 'Đánh giá'}
                                                 </button>
                                             )}
                                             <button
@@ -736,32 +721,6 @@ export default function ProfilePage() {
           order={selectedOrder}
           onClose={() => setSelectedOrder(null)}
         />
-      )}
-
-      {reviewOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setReviewOrder(null)}>
-          <div className="w-full max-w-md bg-white rounded-2xl p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-bold text-base text-[#1C1917] mb-3">Đánh giá đơn #{reviewOrder._id.substring(0, 8).toUpperCase()}</h3>
-            <div className="flex gap-1 mb-3">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button key={n} type="button" onClick={() => setReviewForm((f) => ({ ...f, rating: n }))} className={`text-2xl ${n <= reviewForm.rating ? 'text-amber-400' : 'text-stone-300'}`} aria-label={`${n} sao`}>
-                  <i className="fas fa-star"></i>
-                </button>
-              ))}
-            </div>
-            <textarea
-              rows="4"
-              value={reviewForm.comment}
-              onChange={(e) => setReviewForm((f) => ({ ...f, comment: e.target.value }))}
-              placeholder="Chia sẻ cảm nhận của bạn về sản phẩm và người bán..."
-              className="w-full px-3 py-2 border border-stone-200 rounded-xl text-sm outline-none focus:border-orange-500"
-            ></textarea>
-            <div className="flex justify-end gap-2 mt-3">
-              <button type="button" onClick={() => setReviewOrder(null)} className="px-4 py-2 text-xs font-bold text-stone-600 bg-stone-100 rounded-xl">Hủy</button>
-              <button type="button" onClick={handleSubmitReview} className="px-4 py-2 text-xs font-bold text-white bg-orange-500 hover:bg-orange-600 rounded-xl">Gửi đánh giá</button>
-            </div>
-          </div>
-        </div>
       )}
 
       <AppFooter />

@@ -433,7 +433,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       }
 
       // B8: người bán không được ghi 'status' trực tiếp
-      const changedContent = contentChanged(req.body, req.files);
+      const changedContent = contentChanged(req.body, req.files, product); // so với bản hiện tại, trước khi ghi
       const fields = ['name', 'title', 'sku', 'price', 'originalPrice', 'stockQuantity', 'quantity', 'category', 'location', 'description', 'condition'];
       fields.forEach((key) => {
         if (req.body[key] !== undefined) product[key] = req.body[key];

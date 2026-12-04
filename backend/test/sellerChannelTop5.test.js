@@ -65,4 +65,52 @@ describe('Seller Channel – 5 lỗi nặng', () => {
       expect(info.quickReplies).toEqual(quickReplies);
     });
   });
+
+  describe('3. chỉ sửa nội dung quan trọng mới về chờ duyệt (tắt tự duyệt)', () => {
+    const put = (p, body) => request(app).put(`/api/seller/products/${p._id}`).set('Authorization', auth).send(body);
+    const seedFull = () => seedProduct(fakes, ctx.seller, {
+      status: 'active', sku: 'A1', description: 'Áo đẹp', condition: 'Mới', location: 'TP.HCM',
+      variants: [{ name: 'Size M', price: 100000, stock: 3, sku: 'A1-M' }]
+    });
+
+    test('form gửi lại đủ trường nhưng chỉ nhập thêm hàng -> vẫn active', async () => {
+      const p = seedFull();
+      const res = await put(p, { ...FULL_FORM, stockQuantity: 20, quantity: 20 });
+      expect(res.status).toBe(200);
+      expect(fakes.Post.raw(p._id)).toMatchObject({ status: 'active', stockQuantity: 20 });
+    });
+
+    test('đổi giá, SKU, khu vực, giá/tồn kho biến thể -> vẫn active', async () => {
+      const p = seedFull();
+      const res = await put(p, {
+        ...FULL_FORM, price: 90000, sku: 'A2', location: 'Hà Nội',
+        variants: JSON.stringify([{ name: 'size m', price: 95000, stock: 10, sku: 'X' }])
+      });
+      expect(res.status).toBe(200);
+      expect(fakes.Post.raw(p._id).status).toBe('active');
+      expect(fakes.Post.raw(p._id).price).toBe(90000);
+    });
+
+    test.each([
+      ['tên', { name: 'Áo mới', title: 'Áo mới' }],
+      ['mô tả', { description: 'Mô tả khác' }],
+      ['danh mục', { category: 'Điện tử' }],
+      ['tình trạng', { condition: 'Đã qua sử dụng' }],
+      ['thêm biến thể', { variants: JSON.stringify([{ name: 'Size M', price: 100000, stock: 3 }, { name: 'Size L', price: 100000, stock: 1 }]) }]
+    ])('sửa %s -> pending', async (_label, change) => {
+      const p = seedFull();
+      const res = await put(p, { ...FULL_FORM, ...change });
+      expect(res.status).toBe(200);
+      expect(fakes.Post.raw(p._id).status).toBe('pending');
+    });
+
+    test('contentChanged: có ảnh mới luôn tính là sửa; không truyền product thì giữ cách cũ', () => {
+      const product = { name: 'Áo', details: new Map([['brand', 'X']]) };
+      expect(contentChanged({ name: 'Áo' }, [{ path: 'a.jpg' }], product)).toBe(true);
+      expect(contentChanged({ name: 'Áo', details: JSON.stringify({ brand: 'X' }) }, [], product)).toBe(false);
+      expect(contentChanged({ details: { brand: 'Y' } }, [], product)).toBe(true);
+      expect(contentChanged({ price: 1 })).toBe(false);
+      expect(contentChanged({ name: 'Áo' })).toBe(true);
+    });
+  });
 });

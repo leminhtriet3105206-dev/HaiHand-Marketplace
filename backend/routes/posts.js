@@ -349,7 +349,7 @@ module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
       // B8: trạng thái tính lại phía server (sửa nội dung khi tắt tự duyệt -> chờ duyệt lại; nhập hàng -> mở bán lại)
       const current = await Post.findById(req.product._id);
       const nextState = statusAfterSellerEdit(current || req.product, {
-        changedContent: contentChanged(updateData, req.files),
+        changedContent: contentChanged(updateData, req.files, current || req.product),
         stock: updateData.stockQuantity,
         autoApprove: await isAutoApproveOn()
       });

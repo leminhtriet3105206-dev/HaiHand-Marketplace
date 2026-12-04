@@ -6,17 +6,70 @@
  * B8: trạng thái sản phẩm sau khi người bán sửa / ẩn / hiện.
  *
  * - Người bán KHÔNG đổi status trực tiếp.
- * - Sửa nội dung (tên, giá, mô tả, ảnh, ...) sản phẩm đã duyệt khi tắt tự duyệt -> 'pending'.
+ * - Sửa nội dung (tên, danh mục, mô tả, tình trạng, thông số, ảnh, tên biến thể) sản phẩm đã duyệt
+ *   khi tắt tự duyệt -> 'pending'. Chỉ đổi giá / tồn kho / SKU / khu vực thì không.
  * - Hết hàng (0) chỉ áp cho sản phẩm đang bán; nhập thêm hàng -> trở lại 'active'.
  * - Ẩn / hiện riêng (sellerHidden) chỉ cho sản phẩm đã duyệt và chưa bị admin ẩn (adminHidden).
  */
 const { productStatusOf } = require('./b2c');
 
-const CONTENT_FIELDS = ['name', 'title', 'price', 'originalPrice', 'category', 'description', 'condition', 'location', 'details', 'variants', 'images'];
+// Các trường nội dung cần Admin duyệt lại khi đổi (lúc tắt tự duyệt).
+// Giá, tồn kho, SKU, khu vực, giá/tồn kho của biến thể KHÔNG nằm ở đây: đổi chúng không đưa sản phẩm về chờ duyệt.
+const CONTENT_FIELDS = ['name', 'title', 'category', 'description', 'condition', 'details', 'variants', 'images'];
 const SELLING = ['active', 'out_of_stock'];
 
-function contentChanged(body = {}, files) {
-  return CONTENT_FIELDS.some((k) => body[k] !== undefined) || Boolean(files && files.length);
+const text = (v) => String(v ?? '').trim();
+
+function parseMaybeJson(v) {
+  if (typeof v !== 'string') return v;
+  try { return JSON.parse(v); } catch (e) { return v; }
+}
+
+function detailsKey(v) {
+  let obj = parseMaybeJson(v);
+  if (obj instanceof Map) obj = Object.fromEntries(obj);
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return '';
+  return JSON.stringify(Object.keys(obj)
+    .filter((k) => text(obj[k]) !== '')
+    .sort()
+    .map((k) => [k, text(obj[k])]));
+}
+
+// Chỉ so tên phân loại (và options cũ); giá / tồn kho / SKU của biến thể không cần duyệt lại.
+function variantsKey(v) {
+  const list = parseMaybeJson(v);
+  if (!Array.isArray(list)) return '';
+  return JSON.stringify(list
+    .map((x) => (x && typeof x === 'object'
+      ? [text(x.name).toLowerCase(), (Array.isArray(x.options) ? x.options : []).map(text)]
+      : [text(x).toLowerCase(), []]))
+    .filter(([name]) => name)
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)));
+}
+
+function imagesKey(v) {
+  const list = parseMaybeJson(v);
+  return JSON.stringify(Array.isArray(list) ? list.map(text) : []);
+}
+
+function fieldChanged(key, next, product) {
+  if (key === 'details') return detailsKey(next) !== detailsKey(product.details);
+  if (key === 'variants') return variantsKey(next) !== variantsKey(product.variants);
+  if (key === 'images') return imagesKey(next) !== imagesKey(product.images);
+  return text(next) !== text(product[key]);
+}
+
+/**
+ * Có sửa trường nội dung quan trọng không.
+ * Có `product` (bản hiện tại trong DB): chỉ tính là sửa khi giá trị thật sự khác,
+ * vì form người bán luôn gửi lại mọi trường kể cả khi chỉ nhập thêm hàng.
+ * Không có `product`: giữ cách cũ (có gửi trường nội dung là tính).
+ */
+function contentChanged(body = {}, files, product) {
+  if (files && files.length) return true;
+  const sent = CONTENT_FIELDS.filter((k) => body[k] !== undefined);
+  if (!product) return sent.length > 0;
+  return sent.some((k) => fieldChanged(k, body[k], product));
 }
 
 async function isAutoApproveOn() {

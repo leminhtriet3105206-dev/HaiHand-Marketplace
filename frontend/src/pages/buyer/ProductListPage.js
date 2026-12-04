@@ -2,7 +2,7 @@
 // Cụm chức năng: Sản phẩm / bài đăng & danh mục
 // Danh sách sản phẩm có bộ lọc.
 // ============================================================================
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import axios from 'axios';
 import { AppHeader } from '../../components/layout/AppHeader';
@@ -47,6 +47,9 @@ export default function ProductListPage() {
       });
   }, [API_URL]);
 
+  // Từ khóa vừa gửi, chờ có kết quả mới ghi sự kiện search (kèm số kết quả đúng)
+  const pendingSearchRef = useRef('');
+
   const fetchPosts = async () => {
     setLoading(true);
     try {
@@ -54,6 +57,10 @@ export default function ProductListPage() {
         params: { category, location, search, sort, minPrice, maxPrice }
       });
       setPosts(res.data);
+      if (pendingSearchRef.current && pendingSearchRef.current === search.trim()) {
+        trackAnalytics('search', { query: pendingSearchRef.current, resultCount: Array.isArray(res.data) ? res.data.length : 0 });
+        pendingSearchRef.current = '';
+      }
     } catch (err) {
       console.warn("Lỗi tải danh sách sản phẩm:", err);
       setPosts([]);
@@ -102,8 +109,14 @@ export default function ProductListPage() {
 
   const handleSearchSubmit = (keyword) => {
     if (keyword) {
+      const query = String(keyword).trim();
+      if (query === search.trim()) {
+        // cùng từ khóa đang hiển thị: không tải lại, dùng kết quả hiện có
+        trackAnalytics('search', { query, resultCount: posts.length });
+      } else {
+        pendingSearchRef.current = query;
+      }
       searchParams.set('search', keyword);
-      trackAnalytics('search', { query: String(keyword).trim(), resultCount: posts.length });
     } else {
       searchParams.delete('search');
     }

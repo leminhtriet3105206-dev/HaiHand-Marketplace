@@ -351,7 +351,11 @@ const createShipmentGHN = async (req, res) => {
         ? `${errorData.message} (${errorData.code_message_value})`
         : (errorData?.message || errorData?.code_message_value || error.message || 'Failed to create GHN order');
 
-    return res.status(error.response?.status || 400).json({
+    // 401/403 từ GHN nghĩa là GHN_TOKEN/ShopId của máy chủ sai, không phải người bán hết phiên đăng nhập:
+    // trả 502 để frontend không hiểu nhầm là lỗi đăng nhập.
+    const upstreamStatus = error.response?.status;
+    const status = upstreamStatus === 401 || upstreamStatus === 403 ? 502 : (upstreamStatus || 400);
+    return res.status(status).json({
       success: false,
       message: exactMessage,
       error: errorData || error.message

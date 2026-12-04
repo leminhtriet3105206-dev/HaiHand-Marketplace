@@ -164,6 +164,22 @@ async function cancelShipmentForOrder(order) {
   return true;
 }
 
+/**
+ * Danh mục tỉnh/huyện/xã là dữ liệu công khai, dùng cho form địa chỉ (checkout, cài đặt shop).
+ * Nếu GHN lỗi (token sai, mạng, GHN bảo trì) thì dùng bộ dữ liệu offline của mock để người dùng
+ * vẫn nhập được địa chỉ, đồng thời ghi log để quản trị viên sửa cấu hình GHN.
+ */
+async function masterData(method, ...args) {
+  const p = provider();
+  try {
+    return await p[method](...args);
+  } catch (err) {
+    if (p === mock) throw err;
+    console.error(`[Shipping:${p.NAME}] ${method} failed (${err.upstreamStatus || err.status || 'no status'}: ${err.message}) -> dùng dữ liệu địa giới offline`);
+    return mock[method](...args);
+  }
+}
+
 module.exports = {
   provider,
   ShippingError,
@@ -173,7 +189,7 @@ module.exports = {
   createShipmentForOrder,
   cancelShipmentForOrder,
   formatAddress,
-  getProvinces: () => provider().getProvinces(),
-  getDistricts: (id) => provider().getDistricts(id),
-  getWards: (id) => provider().getWards(id)
+  getProvinces: () => masterData('getProvinces'),
+  getDistricts: (id) => masterData('getDistricts', id),
+  getWards: (id) => masterData('getWards', id)
 };

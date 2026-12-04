@@ -21,8 +21,13 @@ const productSchema = new mongoose.Schema({
   description: { type: String, default: '' },
   images: [{ type: String }],
   condition: { type: String, default: 'Mới' },
+  // Biến thể: tên phân loại + giá/tồn kho/SKU riêng (form người bán gửi các trường này).
+  // 'options' giữ lại cho dữ liệu cũ.
   variants: [{
     name: String,
+    price: { type: Number, min: 0 },
+    stock: { type: Number, min: 0, default: 0 },
+    sku: { type: String, default: '' },
     options: [String]
   }],
   details: { type: Map, of: String },

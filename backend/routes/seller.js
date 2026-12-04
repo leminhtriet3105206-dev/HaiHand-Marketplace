@@ -26,15 +26,30 @@ const { cancelOrder, transitionOrder, OrderError, ORDER_TRANSITIONS } = require(
 module.exports = function createSellerRouter({ upload, sendNotification, sendAdminNotification, io }) {
   const router = express.Router();
 
+  // Chỉ giữ các trường biến thể mà schema lưu (bỏ _id cũ và trường lạ), ép kiểu giá/tồn kho.
+  const toVariant = (v) => {
+    if (!v || typeof v !== 'object') return null;
+    const name = String(v.name || '').trim().slice(0, 100);
+    if (!name) return null;
+    const out = { name, sku: String(v.sku || '').trim().slice(0, 100) };
+    const price = Number(v.price);
+    if (v.price !== undefined && v.price !== '' && Number.isFinite(price) && price >= 0) out.price = Math.round(price);
+    const stock = Number(v.stock);
+    out.stock = Number.isFinite(stock) && stock >= 0 ? Math.floor(stock) : 0;
+    if (Array.isArray(v.options)) out.options = v.options.map((o) => String(o).slice(0, 100)).slice(0, 50);
+    return out;
+  };
   const parseVariants = (raw) => {
     if (!raw) return [];
-    if (Array.isArray(raw)) return raw;
-    try {
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (e) {
-      return [];
+    let list = raw;
+    if (!Array.isArray(list)) {
+      try {
+        list = JSON.parse(raw);
+      } catch (e) {
+        return [];
+      }
     }
+    return Array.isArray(list) ? list.slice(0, 50).map(toVariant).filter(Boolean) : [];
   };
 
   // ---------- Đăng ký và duyệt người bán ----------

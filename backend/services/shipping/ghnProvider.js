@@ -58,7 +58,11 @@ async function ghn(path, { method = 'POST', body, withShop = false } = {}) {
     if (!res.ok || (json.code && json.code !== 200)) {
       const msg = json.code_message_value || json.message || `GHN HTTP ${res.status}`;
       const err = new Error(msg);
-      err.status = res.status;
+      // Lỗi từ GHN (vd. 401 "Token is not valid!" khi GHN_TOKEN sai) là lỗi cấu hình phía máy chủ,
+      // không phải phiên đăng nhập của người dùng -> trả 502 thay vì chuyển nguyên 401/403 về trình duyệt.
+      err.status = 502;
+      err.code = 'PROVIDER_ERROR';
+      err.upstreamStatus = res.status;
       err.ghn = json;
       throw err;
     }

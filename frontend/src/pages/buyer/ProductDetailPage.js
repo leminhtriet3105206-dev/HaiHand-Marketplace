@@ -361,18 +361,27 @@ export default function ProductDetailPage() {
 
               {/* Seller Profile */}
               <div className="border border-stone-200 rounded-xl p-4 mb-6 relative">
-                <div className="flex items-center gap-3 pb-4 border-b border-stone-100">
-                  <Link to={`/public-profile/${post.author?._id}`}>
-                    <img src={post.author?.avatar || 'https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png'} className="w-14 h-14 rounded-full object-cover border-2 border-stone-100" alt="Seller" />
-                  </Link>
-                  <div>
-                    <Link to={`/public-profile/${post.author?._id}`} className="hover:underline">
-                      <h4 className="font-bold text-[#1C1917]">{post.author?.name || 'Người dùng ẩn danh'}</h4>
-                    </Link>
-                    <p className="text-xs text-stone-500 mt-1">Cá nhân • Đã xác thực</p>
-                  </div>
-                  <Link to={`/public-profile/${post.author?._id}`} className="absolute top-4 right-4 text-sm font-bold text-[#EA580C] hover:underline">Hồ sơ</Link>
-                </div>
+                {(() => {
+                  // Người bán đã duyệt: hiện tên Shop và dẫn tới trang Shop
+                  const author = post.author || {};
+                  const isShop = author.isSeller && author.sellerStatus === 'approved';
+                  const sellerName = (isShop && author.shopInfo?.shopName) || author.name || 'Người dùng ẩn danh';
+                  const sellerLink = isShop ? `/shop/${author._id}` : `/public-profile/${author._id}`;
+                  return (
+                    <div className="flex items-center gap-3 pb-4 border-b border-stone-100">
+                      <Link to={sellerLink}>
+                        <img src={(isShop && author.shopInfo?.avatar) || author.avatar || 'https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png'} className="w-14 h-14 rounded-full object-cover border-2 border-stone-100" alt="Seller" />
+                      </Link>
+                      <div>
+                        <Link to={sellerLink} className="hover:underline">
+                          <h4 className="font-bold text-[#1C1917]">{sellerName}</h4>
+                        </Link>
+                        <p className="text-xs text-stone-500 mt-1">{isShop ? 'Shop' : 'Cá nhân'} • Đã xác thực</p>
+                      </div>
+                      <Link to={sellerLink} className="absolute top-4 right-4 text-sm font-bold text-[#EA580C] hover:underline">{isShop ? 'Xem Shop' : 'Hồ sơ'}</Link>
+                    </div>
+                  );
+                })()}
                 <div className="flex pt-4 text-center divide-x divide-stone-100">
                   <div className="flex-1">
                     <p className="font-bold text-[#1C1917]">★ {Number(avgRating) > 0 ? Number(avgRating).toFixed(1) : '-'}</p>

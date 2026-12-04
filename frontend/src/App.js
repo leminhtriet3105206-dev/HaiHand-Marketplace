@@ -81,6 +81,7 @@ function App() {
                 <Route path="/products" element={<ProductListPage />} />
                 <Route path="/image-search" element={<ImageSearchPage />} />
                 <Route path="/public-profile/:userId" element={<PublicProfile />} />
+                <Route path="/shop/:userId" element={<PublicProfile />} />
                 {/* Cụm chức năng: Trang thông tin & chính sách */}
                 <Route path="/terms" element={<TermsPage />} />
                 <Route path="/privacy" element={<PrivacyPage />} />

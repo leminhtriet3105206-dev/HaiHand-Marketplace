@@ -9,6 +9,7 @@ import { AppHeader } from '../../components/layout/AppHeader';
 import { AppFooter } from '../../components/layout/AppFooter';
 import { useToast } from '../../components/common/Toast';
 import axiosClient from '../../api/axiosClient';
+import { resolveImageUrl } from '../../components/shop/ShopSearchResults';
 
 
 const PublicProfile = () => {
@@ -98,23 +99,29 @@ const PublicProfile = () => {
 
   if (!data) return <div className="text-center py-5">Đang tải thông tin...</div>;
 
+  // Người bán đã duyệt: hiện như trang Shop (tên Shop, banner, mô tả, nơi gửi hàng)
+  const shop = data.user?.isSeller && data.user?.sellerStatus === 'approved' ? (data.user.shopInfo || {}) : null;
+  const displayName = (shop && shop.shopName) || data.user.name;
+  const displayAvatar = (shop && shop.avatar) || data.user.avatar;
+  const bannerUrl = shop && shop.banner ? resolveImageUrl(shop.banner) : '';
+
   return (
     <div className="bg-[#F5F5F5] min-h-screen font-sans text-[#1C1917] pb-10">
       <AppHeader />
       
       <div className="max-w-[1000px] mx-auto px-4 py-4 space-y-4">
         
+        {bannerUrl && (
+          <div className="rounded-xl overflow-hidden border border-stone-100 shadow-sm">
+            <img src={bannerUrl} alt={`Banner ${displayName}`} className="w-full h-40 md:h-56 object-cover" onError={(e) => { e.target.parentNode.style.display = 'none'; }} />
+          </div>
+        )}
+
         {/* Profile Header Box */}
         <div className="bg-white rounded-xl shadow-sm p-5 flex flex-col md:flex-row items-start md:items-center gap-5 border border-stone-100">
           <div className="relative shrink-0">
             <img 
-              src={
-                data.user.avatar 
-                 ? (data.user.avatar.startsWith('http') 
-                   ? data.user.avatar 
-                     : `${process.env.REACT_APP_API_URL || 'http://localhost:4000'}/${data.user.avatar.replace(/\\/g, '/')}`) 
-                 : 'https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png'
-             } 
+              src={resolveImageUrl(displayAvatar) || 'https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png'}
              className="w-24 h-24 rounded-full object-cover border border-stone-200"
              alt="avatar"
              onError={(e) => { e.target.src = 'https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png'; }}
@@ -122,7 +129,16 @@ const PublicProfile = () => {
           </div>
           
           <div className="flex-1 w-full">
-            <h1 className="text-xl font-bold text-[#1C1917] mb-1.5">{data.user.name}</h1>
+            <h1 className="text-xl font-bold text-[#1C1917] mb-1.5 flex items-center gap-2">
+              {displayName}
+              {shop && <span className="text-[11px] font-bold uppercase tracking-wide bg-[#FACC15] text-[#1C1917] px-2 py-0.5 rounded-full">Shop</span>}
+            </h1>
+            {shop && shop.shopName && shop.shopName !== data.user.name && (
+              <p className="text-[13px] text-stone-500 mb-1.5">Người bán: {data.user.name}</p>
+            )}
+            {shop && shop.description && (
+              <p className="text-sm text-stone-600 mb-2 whitespace-pre-line">{shop.description}</p>
+            )}
             
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-stone-500 mb-1.5">
               <span className="flex items-center gap-1">
@@ -144,11 +160,15 @@ const PublicProfile = () => {
                   <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                   Đã tham gia: {new Date(data.user.createdAt).toLocaleDateString('vi-VN')}
               </span>
-              <span>•</span>
-              <span className="flex items-center gap-1">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                  {data.user.address || 'Chưa cung cấp'}
-              </span>
+              {shop && shop.province && (
+                <>
+                  <span>•</span>
+                  <span className="flex items-center gap-1">
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                      Gửi từ {shop.province}
+                  </span>
+                </>
+              )}
             </div>
             
             <div className="flex flex-wrap items-center gap-3">
@@ -180,11 +200,11 @@ const PublicProfile = () => {
 
         {/* Posts Box */}
         <div className="bg-white rounded-xl shadow-sm p-5 border border-stone-100">
-          <h2 className="text-lg font-bold text-[#1C1917] mb-4">Tất cả tin đăng ({data.posts?.length || 0})</h2>
+          <h2 className="text-lg font-bold text-[#1C1917] mb-4">{shop ? 'Sản phẩm của Shop' : 'Tất cả tin đăng'} ({data.posts?.length || 0})</h2>
           
           <div className="flex items-center gap-2 mb-4">
-              <button className="px-3 py-1 bg-[#1C1917] text-white text-[13px] font-semibold rounded-full">Tin đang hoạt động ({data.posts?.length || 0})</button>
-              <button className="px-3 py-1 bg-white border border-stone-200 text-stone-600 text-[13px] font-semibold rounded-full hover:bg-stone-50">Đã bán (0)</button>
+              <span className="px-3 py-1 bg-[#1C1917] text-white text-[13px] font-semibold rounded-full">Đang bán ({data.posts?.length || 0})</span>
+              <span className="px-3 py-1 bg-white border border-stone-200 text-stone-600 text-[13px] font-semibold rounded-full">Đã bán: {data.soldCount || 0} sản phẩm</span>
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -212,7 +232,7 @@ const PublicProfile = () => {
                 </div>
               ))
             ) : (
-              <div className="col-span-full text-center py-10 text-stone-500">Người dùng này chưa có tin đăng nào.</div>
+              <div className="col-span-full text-center py-10 text-stone-500">{shop ? 'Shop chưa có sản phẩm đang bán.' : 'Người dùng này chưa có tin đăng nào.'}</div>
             )}
           </div>
         </div>

@@ -107,6 +107,7 @@ const STANDARD_CATEGORIES = [
 ].map(category => ({ ...category, _id: `category:${category.name}` }));
 
 const { PUBLIC_SELLER_FIELDS } = require('../utils/publicSellerFields');
+const { vnRegexSource } = require('../utils/vnSearch');
 
 module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
   const router = express.Router();
@@ -243,7 +244,8 @@ module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
       }
 
       if (search && String(search).trim()) {
-        const escapedSearch = String(search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        // Không phân biệt dấu: "dien thoai" khớp "Điện thoại"
+        const escapedSearch = vnRegexSource(String(search).slice(0, 100));
         query.$or = [
           { title: { $regex: escapedSearch, $options: 'i' } },
           { name: { $regex: escapedSearch, $options: 'i' } }

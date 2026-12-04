@@ -79,4 +79,13 @@ describe('SearchBox – gợi ý khi gõ', () => {
     fireEvent.submit(input.closest('form'));
     expect(onSubmit).toHaveBeenLastCalledWith('abc');
   });
+
+  test('gõ không dấu vẫn tô đậm đúng phần có dấu', async () => {
+    axios.get.mockResolvedValue({ data: { keywords: [], products: [{ _id: 'p2', title: 'Điện thoại Samsung', price: 1000 }], shops: [] } });
+    render(<Harness onSubmit={jest.fn()} />);
+    await type('dien thoai');
+    await waitFor(() => screen.getByText('Sản phẩm'));
+    const strong = screen.getByText('Điện thoại', { selector: 'strong' });
+    expect(strong).toBeInTheDocument();
+  });
 });

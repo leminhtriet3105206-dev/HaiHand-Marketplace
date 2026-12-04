@@ -287,7 +287,11 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       }
       if (req.files?.avatar?.[0]) next.avatar = req.files.avatar[0].path;
       if (req.files?.banner?.[0]) next.banner = req.files.banner[0].path;
-      user.shopInfo = next;
+      // Ghi từng trường thay vì thay cả shopInfo, để không xóa các trường form này không gửi (vd. quickReplies)
+      if (!user.shopInfo) user.shopInfo = {};
+      Object.entries(next).forEach(([key, value]) => {
+        if (value !== undefined) user.shopInfo[key] = value;
+      });
       await user.save();
       res.json({ message: 'Đã lưu thông tin Shop', shopInfo: user.shopInfo, user: sanitizeUser(user) });
     } catch (error) {

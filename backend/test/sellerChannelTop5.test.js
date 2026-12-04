@@ -53,4 +53,16 @@ describe('Seller Channel – 5 lỗi nặng', () => {
       expect(doc.toObject().variants[0]).toMatchObject({ name: 'Đỏ', price: 5000, stock: 2, sku: 'D' });
     });
   });
+
+  describe('2. Lưu Cài đặt Shop', () => {
+    test('giữ nguyên mẫu trả lời nhanh và các trường không gửi', async () => {
+      const quickReplies = [{ title: 'Chào', content: 'Shop chào bạn' }];
+      fakes.User.raw(ctx.seller._id).shopInfo = { shopName: 'Shop A', taxCode: '123', quickReplies };
+      const res = await request(app).put('/api/seller/shop').set('Authorization', auth).send({ shopName: 'Shop Mới', description: 'Mô tả' });
+      expect(res.status).toBe(200);
+      const info = fakes.User.raw(ctx.seller._id).shopInfo;
+      expect(info).toMatchObject({ shopName: 'Shop Mới', description: 'Mô tả', taxCode: '123' });
+      expect(info.quickReplies).toEqual(quickReplies);
+    });
+  });
 });

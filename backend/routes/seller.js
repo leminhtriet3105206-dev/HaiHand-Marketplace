@@ -284,7 +284,8 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
   router.get('/api/seller/products', protect, isSeller, async (req, res) => {
     try {
       const products = await Post.find({
-        $or: [{ sellerId: req.user._id }, { author: req.user._id }]
+        $or: [{ sellerId: req.user._id }, { author: req.user._id }],
+        status: { $nin: ['sold', 'SOLD', 'deleted', 'DELETED'] }
       }).sort({ createdAt: -1 });
       res.json(products);
     } catch (error) {

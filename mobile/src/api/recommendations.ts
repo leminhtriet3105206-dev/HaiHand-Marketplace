@@ -31,6 +31,34 @@ export function recordProductView(productId: string, token: string | null) {
   }).catch(() => {});
 }
 
+export type ProductRecommendations = { similar: Product[]; alsoViewed: Product[]; recent: Product[] };
+
+/**
+ * Ba nhóm gợi ý ở cuối trang chi tiết, giống web: sản phẩm tương tự, người xem cũng xem,
+ * đã xem gần đây. Nhóm nào lỗi thì trả rỗng để màn hình chỉ ẩn nhóm đó.
+ */
+export async function getProductRecommendations(productId: string, token: string | null, signal: AbortSignal): Promise<ProductRecommendations> {
+  const options = {
+    token: token ?? undefined,
+    headers: token ? undefined : { 'X-Anonymous-Id': await getGuestId() },
+    signal,
+    timeoutMs: 10000,
+  };
+  const id = encodeURIComponent(productId);
+  const [similar, alsoViewed, recent] = await Promise.allSettled([
+    request<Product[]>(`/api/recommendations/similar/${id}?limit=10`, options),
+    request<Product[]>(`/api/recommendations/also-viewed/${id}?limit=10`, options),
+    pendingView.then(() => request<Product[]>('/api/recommendations/recently-viewed?limit=11', options)),
+  ]);
+  const pick = (result: PromiseSettledResult<Product[]>) =>
+    result.status === 'fulfilled' && Array.isArray(result.value) ? result.value.filter((item) => item?._id && item._id !== productId) : [];
+  const similarItems = pick(similar);
+  const shown = new Set(similarItems.map((item) => item._id));
+  // Không lặp lại sản phẩm đã có ở nhóm "tương tự"
+  const alsoViewedItems = pick(alsoViewed).filter((item) => !shown.has(item._id));
+  return { similar: similarItems, alsoViewed: alsoViewedItems, recent: pick(recent).slice(0, 10) };
+}
+
 export async function getViewedProductRecommendations(token: string | null, signal: AbortSignal) {
   await pendingView;
   if (signal.aborted) return [];

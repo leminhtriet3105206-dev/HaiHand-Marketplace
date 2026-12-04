@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
 import Constants from 'expo-constants';
+import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as MediaLibrary from 'expo-media-library/legacy';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, useAnimatedValue, View } from 'react-native';
@@ -122,6 +122,8 @@ export default function ImageSearchScreen() {
   const pickFromGallery = async () => {
     setGalleryError('');
     try {
+      const access = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!access.granted) { setGalleryError('Chưa được cấp quyền truy cập thư viện ảnh. Hãy cho phép trong Cài đặt.'); return; }
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
       if (!result.canceled) void searchImage(result.assets[0].uri);
     } catch { setGalleryError('Không mở được thư viện ảnh.'); }
@@ -157,7 +159,7 @@ export default function ImageSearchScreen() {
       }} />}
     </View>
     {!loading && <View accessibilityLiveRegion="polite">
-      <Status error={error} empty={!error && !products.length ? 'Chưa tìm thấy sản phẩm phù hợp. Hãy thử ảnh rõ nét hoặc cắt bớt phần nền.' : undefined} onRetry={error && selectedUri ? () => void searchImage(selectedUri) : undefined} />
+      <Status error={error} empty={!error && !products.length ? 'Chưa tìm thấy sản phẩm phù hợp. Hãy thử ảnh rõ nét hoặc cắt bớt phần nền.' : undefined} onRetry={!!error && selectedUri ? () => void searchImage(selectedUri) : undefined} />
       {!!products.length && <><Text style={s.resultsTitle}>Sản phẩm phù hợp · {products.length}</Text><ProductGrid products={products} /></>}
     </View>}
   </Screen>;

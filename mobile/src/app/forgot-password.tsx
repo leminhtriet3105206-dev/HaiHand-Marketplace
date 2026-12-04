@@ -22,7 +22,7 @@ export default function ForgotPasswordScreen() {
     <AuthIntro title="Quên mật khẩu?" subtitle="Nhập email tài khoản để nhận mã OTP từ HaiHand" />
     <View style={authStyles.card}>
       <Field label="Email tài khoản" value={email} onChangeText={setEmail} keyboardType="email-address" placeholder="user@example.com" />
-      {error && <Notice error>{error}</Notice>}
+      {!!error && <Notice error>{error}</Notice>}
       <Button title={busy ? 'Đang gửi...' : 'Gửi mã OTP'} onPress={submit} disabled={busy || !email.trim()} />
       <Notice>Mã OTP có hiệu lực trong 5 phút.</Notice>
     </View>

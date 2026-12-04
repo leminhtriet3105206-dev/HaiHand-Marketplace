@@ -227,7 +227,7 @@ function CheckoutForm() {
           <View style={s.summaryRow}><Text style={s.bold}>Tổng thanh toán</Text><Text style={s.total}>{shippingFee === null ? '—' : formatPrice(subtotal + shippingFee)}</Text></View>
           {!!shippingError && <><Notice error>{shippingError}</Notice><Button title="Tính lại phí vận chuyển" secondary onPress={() => setQuoteRetry((count) => count + 1)} /></>}
         </View>
-        {error && <Notice error>{error}</Notice>}
+        {!!error && <Notice error>{error}</Notice>}
         <Button title={busy ? 'Đang đặt hàng...' : 'Xác nhận đặt hàng'} onPress={checkout} disabled={busy || adding || !address || !items.length || shippingLoading || shippingFee === null} />
       </>}
     </>}

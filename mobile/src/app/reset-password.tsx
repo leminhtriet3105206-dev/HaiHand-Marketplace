@@ -29,7 +29,7 @@ export default function ResetPasswordScreen() {
       <Field label="Mã OTP" value={otp} onChangeText={setOtp} keyboardType="numeric" placeholder="6 chữ số" />
       <Field label="Mật khẩu mới" value={password} onChangeText={setPassword} secureTextEntry placeholder="Ít nhất 6 ký tự" />
       <Field label="Nhập lại mật khẩu" value={confirm} onChangeText={setConfirm} secureTextEntry placeholder="Nhập lại mật khẩu" />
-      {error && <Notice error>{error}</Notice>}
+      {!!error && <Notice error>{error}</Notice>}
       <Button title={busy ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'} onPress={submit} disabled={busy || !email || !otp || !password || !confirm} />
     </View>
   </Screen>;

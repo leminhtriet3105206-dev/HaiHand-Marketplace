@@ -10,13 +10,13 @@ if (-not $env:ANDROID_AVD_HOME) { throw 'Set ANDROID_AVD_HOME for your Windows u
 $emulator = Join-Path $sdk 'emulator\emulator.exe'
 $adb = Join-Path $sdk 'platform-tools\adb.exe'
 if (-not (Test-Path $emulator) -or -not (Test-Path $adb)) { throw "Android SDK not found at $sdk" }
-if (-not (Test-Path (Join-Path $env:ANDROID_AVD_HOME 'HaiHand_API33.ini'))) { throw 'HaiHand_API33 AVD not found' }
+if (-not (Test-Path (Join-Path $env:ANDROID_AVD_HOME 'HaiHand_API37.ini'))) { throw 'HaiHand_API37 AVD not found' }
 
 function Get-HaiHandEmulatorSerial {
     foreach ($device in (& $adb devices)) {
         if ($device -match '^(emulator-\d+)\s+device$') {
             $serial = $Matches[1]
-            if ((& $adb -s $serial emu avd name 2>$null) -contains 'HaiHand_API33') {
+            if ((& $adb -s $serial emu avd name 2>$null) -contains 'HaiHand_API37') {
                 return $serial
             }
         }
@@ -24,10 +24,10 @@ function Get-HaiHandEmulatorSerial {
 }
 
 if (Get-HaiHandEmulatorSerial) {
-    Write-Host 'HaiHand_API33 is already running.'
+    Write-Host 'HaiHand_API37 is already running.'
 } else {
-    Start-Process -FilePath $emulator -ArgumentList '-avd', 'HaiHand_API33' -WorkingDirectory (Split-Path $emulator) -WindowStyle Normal
-    Write-Host 'Starting HaiHand_API33 with Quick Boot.'
+    Start-Process -FilePath $emulator -ArgumentList '-avd', 'HaiHand_API37' -WorkingDirectory (Split-Path $emulator) -WindowStyle Normal
+    Write-Host 'Starting HaiHand_API37 with Quick Boot.'
 }
 
 Write-Host 'Waiting for Android to finish booting...'
@@ -40,11 +40,11 @@ for ($i = 0; $i -lt 150; $i++) {
     }
     Start-Sleep -Seconds 2
 }
-if (-not $ready) { throw 'HaiHand_API33 did not finish booting within 5 minutes' }
+if (-not $ready) { throw 'HaiHand_API37 did not finish booting within 5 minutes' }
 
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
-    Write-Host 'Starting Expo Go on HaiHand_API33...'
+    Write-Host 'Starting Expo Go on HaiHand_API37...'
     & npx.cmd expo start --go --android
 } finally {
     Pop-Location

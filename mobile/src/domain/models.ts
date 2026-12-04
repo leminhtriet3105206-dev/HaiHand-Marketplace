@@ -9,6 +9,8 @@ export type User = {
   role?: string;
   token?: string;
   following?: string[];
+  isSeller?: boolean;
+  shopInfo?: { shopName?: string; avatar?: string };
 };
 
 export type Product = {
@@ -26,6 +28,7 @@ export type Product = {
   author?: User | string;
   sellerId?: User | string;
   stockQuantity?: number;
+  soldCount?: number;
   createdAt?: string;
 };
 

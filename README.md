@@ -1,7 +1,8 @@
 # HaiHand Marketplace
 
 Sàn thương mại điện tử nhiều người bán cho đồ cũ và đồ tái sử dụng tại Việt Nam: web cho người mua và người bán, trang quản trị, ứng dụng di động cho người mua, ví HaiPay, thanh toán VNPay, giao hàng GHN, trợ lý AI (chatbot, tìm kiếm bằng ảnh) và gợi ý sản phẩm theo hành vi.
-
+.\Start-HaiHand-Mobile.ps1 
+npx expo start --go --android
 ## Cấu trúc thư mục
 
 ```

@@ -2,11 +2,12 @@
 // Cụm chức năng: Hạ tầng dùng chung
 // Khai báo toàn bộ route của web, provider (Auth, Socket) và widget dùng chung.
 // ============================================================================
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ToastProvider } from './components/common/Toast';
 import { ConfirmProvider } from './components/common/ConfirmModal';
 import RequireAuth from './components/auth/RequireAuth';
+import { LoginBackgroundContext, canBeLoginBackground, pickLoginBackground } from './components/auth/loginBackground';
 
 import HomePage from './pages/buyer/HomePage';
 import LoginPage from './pages/auth/LoginPage';
@@ -70,12 +71,41 @@ function App() {
           <SocketProvider>
             <Router>
               <div className="App">
-              <Routes>
+              <AppRoutes />
+          <FloatingWidgets />
+        </div>
+        </Router>
+          </SocketProvider>
+        </AuthProvider>
+      </ConfirmProvider>
+    </ToastProvider>
+  );
+}
+
+// /login không còn là trang riêng: các route bên dưới được vẽ với "trang nền"
+// (trang đang xem trước đó, hoặc trang chủ) và pop-up đăng nhập nổi lên trên.
+function AppRoutes() {
+  const location = useLocation();
+  const recentRef = useRef([]); // 2 trang gần nhất có thể làm nền
+
+  useEffect(() => {
+    if (!canBeLoginBackground(location.pathname)) return;
+    const recent = recentRef.current;
+    if (recent.length && recent[recent.length - 1].key === location.key) return;
+    recentRef.current = [...recent, location].slice(-2);
+  }, [location]);
+
+  const isLogin = location.pathname === '/login';
+  const background = isLogin ? pickLoginBackground(location, recentRef.current) : null;
+
+  return (
+    <>
+      <LoginBackgroundContext.Provider value={isLogin}>
+              <Routes location={background || location}>
                 {/* Public routes */}
                 {/* Cụm chức năng: Trang chủ */}
                 <Route path="/" element={<HomePage />} />
                 {/* Cụm chức năng: Xác thực */}
-                <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
                 {/* Cụm chức năng: Sản phẩm, tìm kiếm bằng ảnh, hồ sơ công khai */}
                 <Route path="/post/:id" element={<ProductDetailPage />} />
@@ -143,15 +173,9 @@ function App() {
                 </Route>
 
               </Routes>
-
-          
-          <FloatingWidgets />
-        </div>
-        </Router>
-          </SocketProvider>
-        </AuthProvider>
-      </ConfirmProvider>
-    </ToastProvider>
+      </LoginBackgroundContext.Provider>
+      {isLogin && <LoginPage backgroundLocation={background} />}
+    </>
   );
 }
 
@@ -162,7 +186,8 @@ function AnalyticsTrackerMount() {
 
 function FloatingWidgets() {
   const { pathname } = useLocation();
-  if (pathname.startsWith('/seller-channel/messages')) {
+  // Pop-up đăng nhập đang mở: ẩn nút chatbot để không đè lên hộp thoại.
+  if (pathname.startsWith('/seller-channel/messages') || pathname === '/login') {
     return <AnalyticsTrackerMount />;
   }
   return (

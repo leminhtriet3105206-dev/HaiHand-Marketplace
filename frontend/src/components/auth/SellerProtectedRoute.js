@@ -3,14 +3,17 @@
 // Bảo vệ route chỉ dành cho người bán.
 // ============================================================================
 import React, { useEffect, useState } from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../common/Toast';
+import { useIsLoginBackground } from './loginBackground';
 
 const SellerProtectedRoute = () => {
   const { user, setUser } = useAuth();
   const toast = useToast();
+  const location = useLocation();
+  const inLoginBackground = useIsLoginBackground();
   const [checking, setChecking] = useState(true);
   const [verifiedUser, setVerifiedUser] = useState(user);
 
@@ -73,7 +76,8 @@ const SellerProtectedRoute = () => {
   }
 
   if (!verifiedUser) {
-    return <Navigate to="/login" replace />;
+    if (inLoginBackground) return null;
+    return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
   if (!isApprovedSeller) {

@@ -8,6 +8,7 @@ import axios from 'axios';
 import { AppHeader } from '../../components/layout/AppHeader';
 import { AppFooter } from '../../components/layout/AppFooter';
 import { ProductCard } from '../../components/product/ProductCard';
+import ShopSearchResults from '../../components/shop/ShopSearchResults';
 import { getProductImageUrl } from '../../utils/productMapper';
 import { track as trackAnalytics } from '../../analytics/tracker';
 
@@ -298,6 +299,7 @@ export default function ProductListPage() {
 
           {/* MAIN GRID */}
           <div className="flex-1">
+            <ShopSearchResults keyword={search} />
             {loading ? (
                <div className="flex flex-col items-center justify-center py-20">
                  <div className="w-10 h-10 border-4 border-stone-200 border-t-[#FACC15] rounded-full animate-spin"></div>

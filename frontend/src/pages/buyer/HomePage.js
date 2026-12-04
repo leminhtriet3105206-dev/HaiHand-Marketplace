@@ -16,6 +16,7 @@ import { Button } from '../../components/common/Button';
 import { useToast } from '../../components/common/Toast';
 import { useAuth } from '../../context/AuthContext';
 import axiosClient from '../../api/axiosClient';
+import ShopSearchResults from '../../components/shop/ShopSearchResults';
 
 // --- Skeleton Component ---
 const ProductSkeleton = () => (
@@ -421,6 +422,9 @@ export default function HomePage() {
           onFavorite={toggleFavorite}
           limit={15}
         />}
+
+        {/* Shop khớp từ khóa tìm kiếm */}
+        <ShopSearchResults keyword={keyword} />
 
         {/* Product Grid */}
         <section>

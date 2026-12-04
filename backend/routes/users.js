@@ -13,12 +13,13 @@ const { Post } = require('../models/Product');
 const { protectStrict, protectUserOrWallet, optionalJwtAuth, optionalUserOrWallet } = require('../middleware/auth');
 const walletService = require('../services/walletService');
 const Transaction = require('../models/Transaction');
-const { DELETED_PRODUCT_STATUSES, sanitizeUser, publicUser, signUserToken, JWT_SECRET } = require('../utils/b2c');
+const { sanitizeUser, publicUser, signUserToken, JWT_SECRET } = require('../utils/b2c');
 const { verifyPassword, hashPassword } = require('../utils/password');
 const { escapeRegex } = require('../middleware/validate');
 const Review = require('../models/Review');
 const Follow = require('../models/Follow');
 const { requireSelfParam } = require('../middleware/adminGuards');
+const { PUBLIC_LISTING_FILTER, findShops, suggest } = require('../services/searchService');
 
 module.exports = function createUsersRouter({ sendAdminNotification, sendNotification, upload }) {
   const router = express.Router();
@@ -99,6 +100,24 @@ module.exports = function createUsersRouter({ sendAdminNotification, sendNotific
     } catch (err) { res.status(err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError' ? 401 : 500).json({ message: 'Không thể cập nhật hồ sơ. Vui lòng đăng nhập lại.' }); }
   });
 
+  // ---------- Tìm Shop (công khai) ----------
+  // Người mua tìm Shop theo tên Shop hoặc tên người bán. Chỉ Shop đã duyệt, không bị khóa/xóa.
+  // Trả thông tin công khai (publicUser) + số sản phẩm đang bán.
+  router.get('/api/shops/search', async (req, res) => {
+    try {
+      const limit = Math.min(20, Math.max(1, parseInt(req.query.limit, 10) || 6));
+      res.status(200).json(await findShops(req.query.q, limit));
+    } catch (error) { res.status(500).json({ message: 'Lỗi server khi tìm Shop' }); }
+  });
+
+  // ---------- Gợi ý khi gõ ở ô tìm kiếm (công khai) ----------
+  router.get('/api/search/suggest', async (req, res) => {
+    try {
+      res.set('Cache-Control', 'public, max-age=30');
+      res.status(200).json(await suggest(req.query.q));
+    } catch (error) { res.status(500).json({ message: 'Lỗi server khi gợi ý tìm kiếm' }); }
+  });
+
   router.get('/api/users/public-profile/:userId', async (req, res) => {
     try {
       const { userId } = req.params;
@@ -117,7 +136,14 @@ module.exports = function createUsersRouter({ sendAdminNotification, sendNotific
         followingCount = await Follow.countDocuments({ follower: userId });
       } catch (err) { console.log("Lỗi đếm follow:", err.message); }
 
-      const posts = await Post.find({ author: userId, status: { $nin: DELETED_PRODUCT_STATUSES } }).sort({ createdAt: -1 });
+      // Trang công khai chỉ hiện sản phẩm đang bán / tạm hết hàng; không hiện tin chờ duyệt, bị ẩn hay đã xóa
+      const ownerFilter = { $or: [{ author: user._id }, { sellerId: user._id }] };
+      const posts = await Post.find({ ...ownerFilter, ...PUBLIC_LISTING_FILTER }).sort({ createdAt: -1 });
+      const soldAgg = await Post.aggregate([
+        { $match: { ...ownerFilter, status: { $nin: ['deleted', 'DELETED'] } } },
+        { $group: { _id: null, total: { $sum: { $ifNull: ['$soldCount', 0] } } } }
+      ]);
+      const soldCount = Number(soldAgg?.[0]?.total) || 0;
       const reviews = await Review.find({ seller: userId }).populate('buyer', 'name avatar');
       let avgRating = reviews.length > 0 ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1) : 5.0;
 
@@ -130,11 +156,11 @@ module.exports = function createUsersRouter({ sendAdminNotification, sendNotific
       const responseRate = conversationsReceived.length > 0 ? Math.round((repliedCount / conversationsReceived.length) * 100) : 100;
 
       // A6: hồ sơ công khai chỉ trả thông tin công khai của người dùng
-      return res.status(200).json({ user: publicUser(user), posts, reviews, followersCount, followingCount, avgRating, responseRate });
+      return res.status(200).json({ user: publicUser(user), posts, reviews, followersCount, followingCount, avgRating, responseRate, soldCount });
     } catch (error) {
       console.error("Lỗi sập Profile:", error.message);
 
-      return res.status(200).json({ user: {}, posts: [], reviews: [], followersCount: 0, followingCount: 0, avgRating: 5 });
+      return res.status(200).json({ user: {}, posts: [], reviews: [], followersCount: 0, followingCount: 0, avgRating: 5, soldCount: 0 });
     }
   });
 

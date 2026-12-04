@@ -3,7 +3,7 @@
 // Header chung: tìm kiếm, giỏ hàng, thông báo, tài khoản.
 // ============================================================================
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
 import axiosClient from '../../api/axiosClient';
@@ -45,6 +45,7 @@ function getNotifIcon(type) {
 export const AppHeader = ({ onSearch, onHome }) => {
   const [keyword, setKeyword] = useState('');
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, refreshProfile } = useAuth();
   const { socket } = useSocket();
   const [cartCount, setCartCount] = useState(0);
@@ -360,7 +361,7 @@ export const AppHeader = ({ onSearch, onHome }) => {
               </>
             ) : (
               <div className="flex items-center gap-3 ml-2 border-l border-black/10 pl-2">
-                <Link to="/login" className="text-sm font-semibold text-[#1C1917] hover:underline">Đăng nhập</Link>
+                <Link to="/login" state={{ backgroundLocation: location }} className="text-sm font-semibold text-[#1C1917] hover:underline">Đăng nhập</Link>
                 <span className="text-black/20">|</span>
                 <Link to="/register" className="text-sm font-semibold text-[#1C1917] hover:underline">Đăng ký</Link>
               </div>

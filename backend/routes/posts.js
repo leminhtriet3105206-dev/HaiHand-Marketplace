@@ -14,6 +14,8 @@ const { refreshProductSearch } = require('../services/chatbotService');
 const { checkPrice, checkStock } = require('../utils/productInput');
 const { contentChanged, isAutoApproveOn, statusAfterSellerEdit } = require('../utils/productModeration');
 const Category = require('../models/Category');
+const { resolveUserIdentity } = require('../middleware/trackAuth');
+const { getFeedPage, normalizeSeed, FEED } = require('../services/homeFeedService');
 
 const DEFAULT_HERO_BANNERS = [
   {
@@ -172,8 +174,12 @@ module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
   });
 
   // ---------- Bài đăng / sản phẩm ----------
-  /** Lấy danh sách sản phẩm công khai (lọc theo CATALOG_VISIBLE, tìm kiếm, giá, khu vực, sắp xếp, phân trang) */
-  router.get('/api/posts', async (req, res) => {
+  /**
+   * Lấy danh sách sản phẩm công khai (lọc theo CATALOG_VISIBLE, tìm kiếm, giá, khu vực, sắp xếp, phân trang).
+   * sort=feed: feed trang chủ kiểu Shopee/TikTok (services/homeFeedService.js), cần kèm seed
+   * để các trang "Xem thêm" giữ cùng thứ tự. Không truyền sort thì vẫn là mới nhất như cũ.
+   */
+  router.get('/api/posts', resolveUserIdentity, async (req, res) => {
     try {
       if (mongoose.connection.readyState !== 1) {
         console.warn('[DB WARNING] Truy vấn /api/posts khi MongoDB chưa hoàn tất kết nối (readyState: ' + mongoose.connection.readyState + ')');
@@ -271,6 +277,18 @@ module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
 
       const pageNum = Math.max(1, parseInt(page, 10) || 1);
       const limitNum = Math.max(1, parseInt(limit, 10) || 8);
+
+      if (sort === 'feed') {
+        const feed = await getFeedPage({
+          query,
+          seed: normalizeSeed(req.query.seed),
+          page: pageNum,
+          limit: Math.min(FEED.MAX_LIMIT, limitNum),
+          userId: req.userId,
+          anonymousId: req.anonymousId
+        });
+        return res.status(200).json(feed);
+      }
 
       const posts = await Post.find(query)
         .populate('author sellerId', PUBLIC_SELLER_FIELDS)

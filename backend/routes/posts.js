@@ -106,6 +106,8 @@ const STANDARD_CATEGORIES = [
   { name: 'Sức khỏe & Làm đẹp', icon: '💆', description: 'Chăm sóc sức khỏe, mỹ phẩm và làm đẹp' }
 ].map(category => ({ ...category, _id: `category:${category.name}` }));
 
+const { PUBLIC_SELLER_FIELDS } = require('../utils/publicSellerFields');
+
 module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
   const router = express.Router();
 
@@ -269,7 +271,7 @@ module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
       const limitNum = Math.max(1, parseInt(limit, 10) || 8);
 
       const posts = await Post.find(query)
-        .populate('author sellerId', 'name avatar shopInfo isSeller sellerStatus')
+        .populate('author sellerId', PUBLIC_SELLER_FIELDS)
         .sort(sortOption)
         .limit(limitNum)
         .skip((pageNum - 1) * limitNum)
@@ -289,7 +291,7 @@ module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
         return next();
       }
       const post = await Post.findById(req.params.id)
-        .populate('author sellerId', 'name avatar phone email createdAt shopInfo isSeller sellerStatus');
+        .populate('author sellerId', PUBLIC_SELLER_FIELDS);
       if (!post || isDeletedProductStatus(post.status)) return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
       res.status(200).json(post);
     } catch (error) { res.status(500).json({ message: 'Lỗi' }); }
@@ -349,7 +351,7 @@ module.exports = function createPostsRouter({ sendAdminNotification, upload }) {
       // B8: trạng thái tính lại phía server (sửa nội dung khi tắt tự duyệt -> chờ duyệt lại; nhập hàng -> mở bán lại)
       const current = await Post.findById(req.product._id);
       const nextState = statusAfterSellerEdit(current || req.product, {
-        changedContent: contentChanged(updateData, req.files),
+        changedContent: contentChanged(updateData, req.files, current || req.product),
         stock: updateData.stockQuantity,
         autoApprove: await isAutoApproveOn()
       });

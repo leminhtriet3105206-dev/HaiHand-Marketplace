@@ -10,6 +10,7 @@ const UserInterestProfile = require('../models/UserInterestProfile');
 const ProductCoView = require('../models/ProductCoView');
 const { CATALOG_VISIBLE } = require('../utils/b2c');
 const { RECOMMENDATION } = require('../config/behaviorConfig');
+const { PUBLIC_SELLER_FIELDS } = require('../utils/publicSellerFields');
 
 // In-memory short-term recommendation cache (key: 'userKey:type', value: { data, expiry })
 const recoCache = new Map();
@@ -187,7 +188,7 @@ async function getRecentlyViewed({ userId = null, anonymousId = null, limit = 12
       status: { $in: CATALOG_VISIBLE },
       $or: [{ stockQuantity: { $gt: 0 } }, { stockQuantity: null }, { stockQuantity: { $exists: false } }]
     })
-      .populate('author sellerId', 'name email avatar shopInfo isSeller sellerStatus')
+      .populate('author sellerId', PUBLIC_SELLER_FIELDS)
       .lean();
 
     // Map back to original order
@@ -247,7 +248,7 @@ async function getColdStartRecommendations({ currentUserId = null, limit = 15 })
         status: { $in: CATALOG_VISIBLE },
         $or: [{ stockQuantity: { $gt: 0 } }, { stockQuantity: null }, { stockQuantity: { $exists: false } }]
       })
-        .populate('author sellerId', 'name email avatar shopInfo isSeller sellerStatus')
+        .populate('author sellerId', PUBLIC_SELLER_FIELDS)
         .lean();
     }
 
@@ -260,7 +261,7 @@ async function getColdStartRecommendations({ currentUserId = null, limit = 15 })
       })
         .sort({ soldCount: -1, createdAt: -1 })
         .limit(limit * 2)
-        .populate('author sellerId', 'name email avatar shopInfo isSeller sellerStatus')
+        .populate('author sellerId', PUBLIC_SELLER_FIELDS)
         .lean();
       candidates = [...candidates, ...more];
     }
@@ -351,7 +352,7 @@ async function getForYou({ userId = null, anonymousId = null, limit = 15 }) {
     // Find candidate products with embeddings for content similarity
     const candidateProducts = await Post.find(candidateQuery)
       .select('+textEmbedding')
-      .populate('author sellerId', 'name email avatar shopInfo isSeller sellerStatus')
+      .populate('author sellerId', PUBLIC_SELLER_FIELDS)
       .limit(60)
       .lean();
 
@@ -558,7 +559,7 @@ async function getSimilarProducts({ productId, userId = null, limit = 8 }) {
         $or: [{ stockQuantity: { $gt: 0 } }, { stockQuantity: null }, { stockQuantity: { $exists: false } }]
       })
         .limit(limit * 2)
-        .populate('author sellerId', 'name email avatar shopInfo isSeller sellerStatus')
+        .populate('author sellerId', PUBLIC_SELLER_FIELDS)
         .lean();
 
       candidates = [...candidates, ...fallbackProds];
@@ -576,7 +577,7 @@ async function getSimilarProducts({ productId, userId = null, limit = 8 }) {
         $or: [{ stockQuantity: { $gt: 0 } }, { stockQuantity: null }, { stockQuantity: { $exists: false } }]
       })
         .limit(limit * 2)
-        .populate('author sellerId', 'name email avatar shopInfo isSeller sellerStatus')
+        .populate('author sellerId', PUBLIC_SELLER_FIELDS)
         .lean();
 
       candidates = [...candidates, ...categoryProds];
@@ -636,7 +637,7 @@ async function getAlsoViewed({ productId, userId = null, limit = 8 }) {
         status: { $in: CATALOG_VISIBLE },
         $or: [{ stockQuantity: { $gt: 0 } }, { stockQuantity: null }, { stockQuantity: { $exists: false } }]
       })
-        .populate('author sellerId', 'name email avatar shopInfo isSeller sellerStatus')
+        .populate('author sellerId', PUBLIC_SELLER_FIELDS)
         .lean();
     }
 
@@ -653,7 +654,7 @@ async function getAlsoViewed({ productId, userId = null, limit = 8 }) {
       })
         .sort({ soldCount: -1, createdAt: -1 })
         .limit(limit * 2)
-        .populate('author sellerId', 'name email avatar shopInfo isSeller sellerStatus')
+        .populate('author sellerId', PUBLIC_SELLER_FIELDS)
         .lean();
 
       candidates = [...candidates, ...supplement];
@@ -894,7 +895,7 @@ async function getRelatedToRecent({
 
     let candidates = await Post.find(candidateQuery)
       .select('+textEmbedding')
-      .populate('author sellerId', 'name email avatar shopInfo isSeller sellerStatus')
+      .populate('author sellerId', PUBLIC_SELLER_FIELDS)
       .limit(60)
       .lean();
 
@@ -909,7 +910,7 @@ async function getRelatedToRecent({
         .select('+textEmbedding')
         .sort({ soldCount: -1, createdAt: -1 })
         .limit(limit * 2)
-        .populate('author sellerId', 'name email avatar shopInfo isSeller sellerStatus')
+        .populate('author sellerId', PUBLIC_SELLER_FIELDS)
         .lean();
       candidates = [...candidates, ...sameCatProds];
     }
@@ -922,7 +923,7 @@ async function getRelatedToRecent({
       })
         .sort({ soldCount: -1, createdAt: -1 })
         .limit(limit * 2)
-        .populate('author sellerId', 'name email avatar shopInfo isSeller sellerStatus')
+        .populate('author sellerId', PUBLIC_SELLER_FIELDS)
         .lean();
       candidates = [...candidates, ...more];
     }

@@ -73,7 +73,15 @@ const SellerAddEditProduct = () => {
                     status: data.status || 'active'
                 });
                 setExistingImages(Array.isArray(data.images) ? data.images : (data.image ? [data.image] : []));
-                setVariants(Array.isArray(data.variants) ? data.variants : []);
+                // Biến thể lưu trước bản sửa lỗi không có giá/tồn kho: điền sẵn giá sản phẩm và tồn kho 0 để người bán chỉnh rồi lưu được
+                setVariants(Array.isArray(data.variants)
+                    ? data.variants.map((v) => ({
+                        ...v,
+                        price: v.price ?? data.price ?? '',
+                        stock: v.stock ?? 0,
+                        sku: v.sku ?? ''
+                    }))
+                    : []);
             } catch (error) {
                 console.error("Lỗi tải chi tiết sản phẩm:", error);
                 toast.error('Không tìm thấy sản phẩm hoặc bạn không có quyền sửa.');

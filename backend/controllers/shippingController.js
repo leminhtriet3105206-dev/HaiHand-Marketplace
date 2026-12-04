@@ -31,6 +31,10 @@ const { sellerOrigin } = require('../services/shipping');
 const { transitionOrder, OrderError } = require('../services/orderService');
 const { canonicalStatus, orderSellerId } = require('../utils/b2c');
 
+// Giới hạn của GHN cho tiền thu hộ và giá trị khai giá (bảo hiểm)
+const GHN_MAX_COD = 50000000;
+const GHN_MAX_INSURANCE = 5000000;
+
 /**
  * Controller: Tạo đơn giao hàng GHN (Giao Hàng Nhanh)
  * Endpoint: POST /api/seller/orders/:orderId/ship
@@ -175,10 +179,12 @@ const createShipmentGHN = async (req, res) => {
 
       totalWeight += itemWeight * quantity;
 
+      const parsedPrice = Math.round(Number(item.price));
       return {
         name: name.slice(0, 100),
         quantity,
-        weight: itemWeight
+        weight: itemWeight,
+        ...(Number.isFinite(parsedPrice) && parsedPrice > 0 ? { price: parsedPrice } : {})
       };
     });
 
@@ -198,9 +204,26 @@ const createShipmentGHN = async (req, res) => {
     const width = parseInt(order.width, 10) || 15;
     const height = parseInt(order.height, 10) || 15;
 
+    // Tiền thu hộ: đơn COD thu đúng tổng đơn (tiền hàng + phí ship người mua đã chịu); đơn đã trả trước thu 0
+    const isCod = order.paymentMethod === 'COD';
+    const orderTotal = Math.round(Number(order.totalPrice) || 0);
+    if (isCod && orderTotal <= 0) {
+      return res.status(400).json({ success: false, message: 'Đơn COD không có tổng tiền hợp lệ để thu hộ, không thể tạo vận đơn GHN!' });
+    }
+    if (isCod && orderTotal > GHN_MAX_COD) {
+      return res.status(400).json({ success: false, message: `Tiền thu hộ vượt mức tối đa GHN cho phép (${GHN_MAX_COD.toLocaleString('vi-VN')}đ)` });
+    }
+    const cod_amount = isCod ? orderTotal : 0;
+    const itemsValue = Math.round(Number(order.itemsSubtotal) || 0) || items.reduce((sum, i) => sum + (i.price || 0) * i.quantity, 0);
+    const insurance_value = Math.min(Math.max(itemsValue, 0), GHN_MAX_INSURANCE);
+
     // 4. Chuẩn bị Payload chuẩn gửi sang GHN '/v2/shipping-order/create'
     const payload = {
-      payment_type_id: 2, // 2 = Buyer pays (hoặc 1 = Seller pays)
+      // 1 = Shop trả phí GHN: người mua đã trả phí ship trong tổng đơn (và trong tiền thu hộ nếu COD),
+      // nên không để GHN thu phí ship thêm lần nữa ở người nhận.
+      payment_type_id: 1,
+      cod_amount,
+      insurance_value,
       note: 'Đơn hàng từ HaiHand',
       required_note: 'KHONGCHOXEMHANG',
       client_order_code: String(order._id),
@@ -240,7 +263,9 @@ const createShipmentGHN = async (req, res) => {
       });
     }
 
-    const ghnEndpoint = 'https://dev-online-gateway.ghn.vn/shiip/public-api/v2/shipping-order/create';
+    // Dùng chung GHN_API_URL với ghnProvider (mặc định sandbox), để production trỏ được sang API thật
+    const ghnBase = (process.env.GHN_API_URL || 'https://dev-online-gateway.ghn.vn/shiip/public-api').replace(/\/$/, '');
+    const ghnEndpoint = `${ghnBase}/v2/shipping-order/create`;
 
     // B4: bỏ cơ chế "tự phục hồi" gửi lại với quận/phường và ShopId gán cứng
     const response = await axios.post(ghnEndpoint, payload, {

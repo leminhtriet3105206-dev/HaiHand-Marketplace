@@ -26,15 +26,30 @@ const { cancelOrder, transitionOrder, OrderError, ORDER_TRANSITIONS } = require(
 module.exports = function createSellerRouter({ upload, sendNotification, sendAdminNotification, io }) {
   const router = express.Router();
 
+  // Chỉ giữ các trường biến thể mà schema lưu (bỏ _id cũ và trường lạ), ép kiểu giá/tồn kho.
+  const toVariant = (v) => {
+    if (!v || typeof v !== 'object') return null;
+    const name = String(v.name || '').trim().slice(0, 100);
+    if (!name) return null;
+    const out = { name, sku: String(v.sku || '').trim().slice(0, 100) };
+    const price = Number(v.price);
+    if (v.price !== undefined && v.price !== '' && Number.isFinite(price) && price >= 0) out.price = Math.round(price);
+    const stock = Number(v.stock);
+    out.stock = Number.isFinite(stock) && stock >= 0 ? Math.floor(stock) : 0;
+    if (Array.isArray(v.options)) out.options = v.options.map((o) => String(o).slice(0, 100)).slice(0, 50);
+    return out;
+  };
   const parseVariants = (raw) => {
     if (!raw) return [];
-    if (Array.isArray(raw)) return raw;
-    try {
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (e) {
-      return [];
+    let list = raw;
+    if (!Array.isArray(list)) {
+      try {
+        list = JSON.parse(raw);
+      } catch (e) {
+        return [];
+      }
     }
+    return Array.isArray(list) ? list.slice(0, 50).map(toVariant).filter(Boolean) : [];
   };
 
   // ---------- Đăng ký và duyệt người bán ----------
@@ -272,7 +287,11 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       }
       if (req.files?.avatar?.[0]) next.avatar = req.files.avatar[0].path;
       if (req.files?.banner?.[0]) next.banner = req.files.banner[0].path;
-      user.shopInfo = next;
+      // Ghi từng trường thay vì thay cả shopInfo, để không xóa các trường form này không gửi (vd. quickReplies)
+      if (!user.shopInfo) user.shopInfo = {};
+      Object.entries(next).forEach(([key, value]) => {
+        if (value !== undefined) user.shopInfo[key] = value;
+      });
       await user.save();
       res.json({ message: 'Đã lưu thông tin Shop', shopInfo: user.shopInfo, user: sanitizeUser(user) });
     } catch (error) {
@@ -414,7 +433,7 @@ module.exports = function createSellerRouter({ upload, sendNotification, sendAdm
       }
 
       // B8: người bán không được ghi 'status' trực tiếp
-      const changedContent = contentChanged(req.body, req.files);
+      const changedContent = contentChanged(req.body, req.files, product); // so với bản hiện tại, trước khi ghi
       const fields = ['name', 'title', 'sku', 'price', 'originalPrice', 'stockQuantity', 'quantity', 'category', 'location', 'description', 'condition'];
       fields.forEach((key) => {
         if (req.body[key] !== undefined) product[key] = req.body[key];

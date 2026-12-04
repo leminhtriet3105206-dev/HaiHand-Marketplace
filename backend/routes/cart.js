@@ -11,6 +11,7 @@ const { Post } = require('../models/Product');
 const { protectStrict } = require('../middleware/auth');
 const { recordServerEvent } = require('../services/behaviorAnalysisService');
 const { requireSelfParam } = require('../middleware/adminGuards');
+const { PUBLIC_SELLER_FIELDS } = require('../utils/publicSellerFields');
 
 module.exports = function createCartRouter() {
   const router = express.Router();
@@ -25,7 +26,7 @@ module.exports = function createCartRouter() {
 
       let cartWithDetails = [];
       for (let item of user.cart) {
-        const postDetail = await Post.findById(item.product).populate('author sellerId', 'name email avatar shopInfo isSeller sellerStatus');
+        const postDetail = await Post.findById(item.product).populate('author sellerId', PUBLIC_SELLER_FIELDS);
         if (postDetail) cartWithDetails.push({ product: postDetail, quantity: item.quantity });
       }
       res.status(200).json(cartWithDetails);

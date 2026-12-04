@@ -108,7 +108,8 @@ function createAdminPortalRouter({
     const isApi =
       req.originalUrl.startsWith('/api/') ||
       req.path.startsWith('/api/') ||
-      req.originalUrl.startsWith('/admin/analytics/api/');
+      req.originalUrl.startsWith('/admin/analytics/api/') ||
+      req.originalUrl.startsWith('/admin/behavior-analytics/data');
     const user = req.session && req.session.user;
 
     if (!user) {
@@ -1084,7 +1085,7 @@ function createAdminPortalRouter({
   });
 
   // --- PRODUCT ANALYTICS (6-TAB DASHBOARD) ---
-  router.use(createAnalyticsRouter({ checkLogin, User }));
+  router.use(createAnalyticsRouter({ checkLogin }));
 
   return router;
 }

@@ -14,6 +14,7 @@ jest.mock('../services/chatbotService', () => ({
 const { app, fakes, tokenFor, resetAll, models } = require('./phase2/harness');
 const { seedBasics, seedProduct } = require('./phase2/helpers');
 const { contentChanged } = require('../utils/productModeration');
+const { PUBLIC_SELLER_FIELDS } = require('../utils/publicSellerFields');
 
 const FULL_FORM = {
   name: 'Áo', title: 'Áo', sku: 'A1', category: 'Thời trang', price: 100000, originalPrice: 0,
@@ -111,6 +112,35 @@ describe('Seller Channel – 5 lỗi nặng', () => {
       expect(contentChanged({ details: { brand: 'Y' } }, [], product)).toBe(true);
       expect(contentChanged({ price: 1 })).toBe(false);
       expect(contentChanged({ name: 'Áo' })).toBe(true);
+    });
+  });
+
+  describe('5. API sản phẩm công khai không lộ thông tin riêng của người bán', () => {
+    test('danh sách trường công khai không có email/SĐT/địa chỉ/mã số thuế/mẫu trả lời', () => {
+      const fields = PUBLIC_SELLER_FIELDS.split(/\s+/);
+      for (const bad of ['email', 'phone', 'shopInfo', 'shopInfo.phone', 'shopInfo.address', 'shopInfo.pickupAddress', 'shopInfo.taxCode', 'shopInfo.quickReplies', 'addresses', 'password']) {
+        expect(fields).not.toContain(bad);
+      }
+      expect(fields).toEqual(expect.arrayContaining(['name', 'avatar', 'shopInfo.shopName']));
+    });
+
+    test('GET /api/posts/:id populate người bán chỉ với trường công khai', async () => {
+      const p = seedProduct(fakes, ctx.seller, { status: 'active' });
+      const original = models.Post.findById;
+      const populateArgs = [];
+      models.Post.findById = jest.fn((id) => {
+        const q = original(id);
+        const realPopulate = q.populate;
+        q.populate = (...args) => { populateArgs.push(args); return realPopulate.apply(q, args); };
+        return q;
+      });
+      try {
+        const res = await request(app).get(`/api/posts/${p._id}`);
+        expect(res.status).toBe(200);
+      } finally {
+        models.Post.findById = original;
+      }
+      expect(populateArgs).toEqual([['author sellerId', PUBLIC_SELLER_FIELDS]]);
     });
   });
 });

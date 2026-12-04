@@ -17,6 +17,7 @@ import ProfilePage from './pages/buyer/ProfilePage';
 import ChatPage from './pages/buyer/ChatPage'; 
 import InboxPage from './pages/buyer/InboxPage'; 
 import FavoritesPage from './pages/buyer/FavoritesPage';
+import OrderReviewPage from './pages/buyer/OrderReviewPage';
 import CartPage from './pages/buyer/CartPage';
 import CheckoutPage from './pages/checkout/CheckoutPage';
 import EditPostPage from './pages/buyer/EditPostPage';
@@ -109,6 +110,7 @@ function App() {
                 <Route path="/chat" element={<RequireAuth><ChatPage /></RequireAuth>} />
                 <Route path="/inbox" element={<RequireAuth><InboxPage /></RequireAuth>} />
                 <Route path="/favorites" element={<RequireAuth><FavoritesPage /></RequireAuth>} />
+                <Route path="/orders/:orderId/review" element={<RequireAuth><OrderReviewPage /></RequireAuth>} />
                 <Route path="/cart" element={<RequireAuth><CartPage /></RequireAuth>} />
                 <Route path="/checkout" element={<RequireAuth><CheckoutPage /></RequireAuth>} />
                 <Route path="/edit-post/:id" element={<RequireAuth><EditPostPage /></RequireAuth>} />

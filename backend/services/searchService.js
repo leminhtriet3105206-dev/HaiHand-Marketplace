@@ -5,7 +5,7 @@
 const User = require('../models/User');
 const { Post } = require('../models/Product');
 const { CATALOG_VISIBLE, publicUser } = require('../utils/b2c');
-const { escapeRegex } = require('../middleware/validate');
+const { foldVN, vnRegexSource } = require('../utils/vnSearch');
 
 // Sản phẩm hiện trên trang Shop / hồ sơ công khai: đã duyệt, đang bán hoặc tạm hết hàng, không bị ẩn
 const PUBLIC_LISTING_FILTER = {
@@ -23,7 +23,7 @@ function cleanQuery(raw) {
 async function findShops(q, limit = 6) {
   const query = cleanQuery(q);
   if (!query) return [];
-  const pattern = escapeRegex(query);
+  const pattern = vnRegexSource(query); // không phân biệt dấu
   const shops = await User.find({
     isSeller: true,
     sellerStatus: 'approved',
@@ -47,7 +47,8 @@ async function findShops(q, limit = 6) {
   return result;
 }
 
-const lower = (s) => String(s || '').toLocaleLowerCase('vi');
+// So khớp/xếp hạng trên chuỗi đã bỏ dấu, để "dien" và "điện" được coi như nhau
+const lower = (s) => foldVN(s);
 
 /** Điểm khớp: tên bắt đầu bằng từ khóa > có một từ bắt đầu bằng từ khóa > chỉ chứa từ khóa. */
 function matchScore(title, q) {
@@ -61,7 +62,8 @@ function matchScore(title, q) {
 function keywordFromTitle(title, q) {
   const words = String(title || '').trim().split(/\s+/);
   const start = Math.max(0, words.findIndex((w) => lower(w).startsWith(q.split(' ')[0])));
-  return lower(words.slice(start, start + 5).join(' ')).replace(/[,.;:!?()[\]"'|/-]+$/g, '');
+  // Giữ nguyên dấu để hiện cho người dùng, chỉ đổi về chữ thường
+  return words.slice(start, start + 5).join(' ').toLocaleLowerCase('vi').replace(/[,.;:!?()[\]"'|/-]+$/g, '');
 }
 
 /**
@@ -71,8 +73,8 @@ function keywordFromTitle(title, q) {
 async function suggest(rawQuery, { productLimit = 5, shopLimit = 3, keywordLimit = 5 } = {}) {
   const query = cleanQuery(rawQuery);
   if (!query) return { keywords: [], products: [], shops: [] };
-  const q = lower(query);
-  const pattern = escapeRegex(query);
+  const q = lower(query).replace(/\s+/g, ' ');
+  const pattern = vnRegexSource(query); // không phân biệt dấu
 
   const candidates = await Post.find({
     status: { $in: CATALOG_VISIBLE },
@@ -95,7 +97,7 @@ async function suggest(rawQuery, { productLimit = 5, shopLimit = 3, keywordLimit
   const keywords = [];
   for (const { title } of ranked) {
     const kw = keywordFromTitle(title, q);
-    if (kw && kw !== q && !keywords.includes(kw)) keywords.push(kw);
+    if (kw && lower(kw) !== q && !keywords.some((k) => lower(k) === lower(kw))) keywords.push(kw);
     if (keywords.length >= keywordLimit) break;
   }
 

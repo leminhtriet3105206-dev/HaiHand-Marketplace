@@ -6,17 +6,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { resolveImageUrl } from '../shop/ShopSearchResults';
+import { foldVN } from '../../utils/vnSearch';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
 const DEBOUNCE_MS = 250;
 const EMPTY = { keywords: [], products: [], shops: [] };
 const PLACEHOLDER_IMG = 'https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png';
 
-/** Tô đậm phần khớp với từ khóa (không phân biệt hoa thường). */
+/** Tô đậm phần khớp với từ khóa (không phân biệt hoa thường và dấu: "dien" tô "Điện"). */
 function Highlight({ text, query }) {
   const value = String(text || '');
-  const q = String(query || '').trim();
-  const idx = q ? value.toLocaleLowerCase('vi').indexOf(q.toLocaleLowerCase('vi')) : -1;
+  const q = String(query || '').trim().replace(/\s+/g, ' ');
+  const idx = q ? foldVN(value).indexOf(foldVN(q)) : -1;
   if (idx < 0) return <>{value}</>;
   return (
     <>
